@@ -5,7 +5,7 @@
 import "../../styles/base.css";
 import "./island.css";
 import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type MusicState, type TimersData } from "../../core/api";
-import { initTheme, onTheme, currentTheme } from "../../core/theme";
+import { dur, initTheme, motionReduced, onTheme, currentTheme } from "../../core/theme";
 import { Animator, themedSpring } from "../../core/spring";
 import { ActivityQueue, isBanner, type Activity } from "./activities";
 import { initClipboard, initFavorites, initShelf, initToday } from "./panels";
@@ -87,6 +87,12 @@ const act = $("act");
 const aIcon = $("a-icon");
 const aTitle = $("a-title");
 const aSub = $("a-sub");
+// Notifications empilées (comme sur Mac) : une deuxième carte dépasse sous la bannière.
+const peek = document.createElement("div");
+peek.className = "peek";
+island.after(peek);
+const stackBadge = document.createElement("b");
+stackBadge.className = "stack-n";
 const aTrail = $("a-trail");
 const eHm = $("e-hm");
 const eSec = $("e-sec");
@@ -148,6 +154,7 @@ const anim = new Animator(
     const s = island.style;
     s.width = `${v.w}px`;
     s.height = `${v.h}px`;
+    peek.style.width = `${Math.max(0, v.w - 34)}px`;
     const rr = Math.max(0, v.r);
     s.borderRadius = attached() ? `0 0 ${rr}px ${rr}px` : `${rr}px`;
     s.opacity = String(clamp01(v.a));
@@ -238,6 +245,7 @@ function trailFor(a: Activity) {
 function renderActivity(a: Activity | null) {
   if (!a) {
     shownId = null;
+    peek.classList.remove("on");
     return;
   }
   const isNew = a.id !== shownId;
@@ -269,7 +277,30 @@ function renderActivity(a: Activity | null) {
   if (bar && a.progress != null && !a.endsAt) bar.style.transform = `scaleX(${clamp01(a.progress)})`;
   else if (!(a.kind === "music" && aTrail.querySelector(".eq"))) aTrail.innerHTML = trail;
 
+  // Pile : autres notifications de la même appli encore affichables.
+  const appOf = (x: Activity) => x.title.split(" · ")[0];
+  const same = a.kind === "notification" ? queue.all().filter((x) => x.kind === "notification" && appOf(x) === appOf(a)).length : 0;
+  peek.classList.toggle("on", same > 1);
+  stackBadge.textContent = same > 1 ? String(same) : "";
+  if (same > 1) aIcon.append(stackBadge);
+  else stackBadge.remove();
+
   if (isNew) {
+    if (isBanner(a.kind) && dur(1)) {
+      // Arrivée d'une bannière : l'icône « éclot », le texte glisse juste après.
+      aIcon.animate([{ transform: "scale(0.35)", opacity: 0 }, { transform: "scale(1.12)", opacity: 1, offset: 0.6 }, { transform: "scale(1)" }], {
+        duration: dur(460),
+        easing: "cubic-bezier(0.3, 0.9, 0.4, 1)",
+      });
+      [aTitle, aSub].forEach((el, i) =>
+        el.animate([{ transform: "translateX(10px)", opacity: 0, filter: "blur(3px)" }, { transform: "none", opacity: 1, filter: "none" }], {
+          duration: dur(380),
+          delay: dur(70 + i * 50),
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "backwards",
+        }),
+      );
+    }
     if (shownId !== null) {
       // Une activité en remplace une autre : petit fondu du contenu.
       act.classList.remove("swap");
@@ -916,7 +947,8 @@ queue.onChange(() => {
 async function main() {
   await initTheme();
   onTheme((t) => {
-    const base = themedSpring(t.animation, t.animation.speed);
+    // Forme : un peu plus de rebond (comme la Dynamic Island) ; animations réduites : quasi immédiat.
+    const base = motionReduced() ? { stiffness: 4000, damping: 126 } : themedSpring(t.animation, t.animation.speed, 1.05, 0.82);
     anim.configure(base, {
       // Le contenu suit des ressorts plus amortis (pas de rebond sur les opacités).
       p: themedSpring(t.animation, t.animation.speed, 0.85, 1.25),

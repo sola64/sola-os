@@ -212,6 +212,25 @@ async function renderAccent() {
       ),
       switchEl(src !== "theme", (v) => void invoke("accent_set", { source: v ? "windows" : "theme" })),
     ),
+    await motionRow(),
+  );
+}
+
+async function motionRow() {
+  const cur = await invoke<string>("motion_get").catch(() => "normal");
+  const sel = h("select", { class: "select" }) as HTMLSelectElement;
+  for (const [v, l] of [["normal", "Normales"], ["fast", "Rapides"], ["reduced", "Réduites"]]) {
+    const o = h("option", { value: v }, l) as HTMLOptionElement;
+    o.selected = cur === v;
+    sel.append(o);
+  }
+  sel.addEventListener("change", () => void invoke("motion_set", { value: sel.value }));
+  return h("div", { class: "row" },
+    h("div", { class: "row-text" },
+      h("div", { class: "row-title" }, "Animations"),
+      h("div", { class: "row-sub" }, "« Réduites » : presque plus de mouvement, utile sur un PC peu puissant."),
+    ),
+    sel,
   );
 }
 

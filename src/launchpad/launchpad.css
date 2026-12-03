@@ -175,3 +175,32 @@ body {
   color: rgba(255, 255, 255, 0.7);
   font-size: 15px;
 }
+
+/* ---------- Mode « icônes qui tremblent » (appui long), glisser pour réorganiser ---------- */
+.jiggle .app .ico {
+  animation: jiggle calc(260ms / var(--sola-speed)) ease-in-out infinite alternate;
+}
+.jiggle .app:nth-child(2n) .ico {
+  animation-delay: calc(-130ms / var(--sola-speed));
+  animation-direction: alternate-reverse;
+}
+.jiggle .app:nth-child(3n) .ico {
+  animation-duration: calc(240ms / var(--sola-speed));
+}
+@keyframes jiggle {
+  from { transform: rotate(-2.2deg); }
+  to { transform: rotate(2.2deg); }
+}
+.app.moving {
+  position: relative;
+  z-index: 5;
+  pointer-events: none;
+  transition: none;
+}
+.app.moving .ico {
+  animation: none;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.45));
+}
+.app {
+  touch-action: none;
+}

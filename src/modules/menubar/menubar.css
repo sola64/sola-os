@@ -1049,3 +1049,51 @@ svg .f {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+/* ---------- Menus : surbrillance qui glisse, clignotement au choix, fermeture en fondu ---------- */
+.menu {
+  position: fixed;
+}
+.menu > .hl {
+  position: absolute;
+  top: 0;
+  border-radius: 4px;
+  background: var(--sola-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform calc(90ms / var(--sola-speed)) var(--sola-ease-out),
+    height calc(90ms / var(--sola-speed)) var(--sola-ease-out),
+    opacity calc(80ms / var(--sola-speed)) ease;
+}
+.menu > .hl.on {
+  opacity: 1;
+}
+.menu > .mi,
+.menu > .ms,
+.menu > .mh {
+  position: relative;
+}
+.menu .mi:hover {
+  background: transparent;
+}
+.menu .mi.sub-open {
+  background: var(--sola-accent);
+}
+.menu.picked > .hl {
+  opacity: 0;
+}
+.mi.flash {
+  animation: mi-flash calc(150ms / var(--sola-speed)) steps(1) both;
+}
+@keyframes mi-flash {
+  0% { background: transparent; color: var(--sola-text); }
+  45% { background: var(--sola-accent); color: #fff; }
+}
+.closing {
+  animation: panel-out calc(170ms / var(--sola-speed)) ease forwards !important;
+  pointer-events: none;
+}
+@keyframes panel-out {
+  to { opacity: 0; }
+}

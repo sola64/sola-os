@@ -95,7 +95,7 @@ fn shots_dir(app: &AppHandle) -> PathBuf {
 }
 
 /// BMP 32 bits (instantané à écrire, contrairement au PNG) pour afficher l'écran figé.
-fn write_bmp(path: &PathBuf, w: u32, h: u32, rgba: &[u8]) -> bool {
+pub(crate) fn write_bmp(path: &PathBuf, w: u32, h: u32, rgba: &[u8]) -> bool {
     let mut out = Vec::with_capacity(54 + rgba.len());
     let size = 54 + rgba.len() as u32;
     out.extend_from_slice(b"BM");

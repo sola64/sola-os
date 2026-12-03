@@ -16,6 +16,9 @@ const preview = document.getElementById("preview")!;
 let current = 0;
 document.getElementById("preview-x")!.addEventListener("click", () => void invoke("switcher_close", { index: current }));
 let sig = "";
+// Cadre de sélection unique, qui glisse d'une icône à l'autre.
+const selBg = document.createElement("div");
+selBg.className = "sel-bg";
 let shownHwnd = "";
 
 /** Aperçu en direct (dessiné par Windows) de la fenêtre sélectionnée, au-dessus des icônes. */
@@ -81,9 +84,20 @@ function render(s: State) {
         return el;
       }),
     );
+    appsEl.prepend(selBg);
   }
-  const items = [...appsEl.children] as HTMLElement[];
+  const items = [...appsEl.querySelectorAll<HTMLElement>(".app")];
   items.forEach((el, i) => el.classList.toggle("sel", i === s.index));
+  const target = items[s.index];
+  const appearing = panel.hidden;
+  if (target) {
+    if (appearing) selBg.style.transition = "none";
+    selBg.style.transform = `translateX(${target.offsetLeft}px)`;
+    if (appearing) {
+      void selBg.offsetWidth;
+      selBg.style.transition = "";
+    }
+  }
   nameEl.textContent = s.apps[s.index]?.name ?? "";
   current = s.index;
   if (panel.hidden) {

@@ -149,6 +149,12 @@ fn capture(x: i32, y: i32, sw: i32, sh: i32, dw: i32, dh: i32) -> Option<Vec<u8>
     }
 }
 
+/// Capture d'une zone de l'écran réduite à `dw` × `dh` (RGBA), pour l'effet génie.
+#[cfg(windows)]
+pub(crate) fn capture_scaled(x: i32, y: i32, w: i32, h: i32, dw: i32, dh: i32) -> Option<Vec<u8>> {
+    capture(x, y, w, h, dw, dh)
+}
+
 /// Capture d'une zone de l'écran en pixels réels (RGBA), pour les captures d'écran.
 #[cfg(windows)]
 pub(crate) fn capture_rgba(x: i32, y: i32, w: i32, h: i32) -> Option<Vec<u8>> {

@@ -6,7 +6,7 @@ import "../../styles/base.css";
 import "./dock.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type Favorite } from "../../core/api";
-import { initTheme, onTheme } from "../../core/theme";
+import { initTheme, motionReduced, onTheme } from "../../core/theme";
 import { Spring, themedSpring, type SpringConfig } from "../../core/spring";
 import { createGlass, type Rect } from "../../core/glass";
 import { genericApp, icon } from "../../core/icons";
@@ -615,7 +615,16 @@ function startBounce(key: string) {
 
 function stopBounce(key: string) {
   bouncing.delete(key);
-  items.find((i) => i.key === key)?.el.classList.remove("bouncing");
+  const el = items.find((i) => i.key === key)?.el;
+  if (!el?.classList.contains("bouncing")) return;
+  // Comme sur Mac : le rebond en cours se termine (l'icône retombe), au lieu de se figer en l'air.
+  const v = el.querySelector<HTMLElement>(".ico, .ph");
+  if (!v) return el.classList.remove("bouncing");
+  const end = () => {
+    if (!bouncing.has(key)) el.classList.remove("bouncing");
+  };
+  v.addEventListener("animationiteration", end, { once: true });
+  setTimeout(end, 900); // sécurité (animations réduites, fenêtre cachée…)
 }
 
 async function activate(it: Item) {
@@ -756,7 +765,28 @@ function setHidden(h: boolean) {
   document.documentElement.style.setProperty("--hide", `${off}px`);
   kick();
   layout();
+  settleLater();
 }
+
+// Sécurité : quand la fenêtre du Dock est cachée puis remontrée (vidéo ou jeu en plein écran,
+// veille…) pendant qu'il glisse, Windows réaffiche la dernière image peinte, figée à mi-chemin (Dock
+// à moitié sorti), et plus rien ne la redessine. Une fois la durée écoulée, ou au retour de la
+// fenêtre, on pose la position finale sans transition et on force un vrai redessin.
+let settleTimer = 0;
+function settleLater() {
+  clearTimeout(settleTimer);
+  settleTimer = window.setTimeout(settle, 420 / speed() + 120);
+}
+function settle() {
+  const root = document.documentElement;
+  root.classList.add("settle", "repaint");
+  void wrap.offsetHeight;
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("settle", "repaint")));
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) settle();
+});
+window.addEventListener("focus", settle);
 
 function onHover(h: boolean) {
   hovered = h;
@@ -814,7 +844,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------------------------------------------------------------- effets : lancement, génie
 
-const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduceMotion = motionReduced;
 
 /** Le visuel de l'icône (image ou tuile), pour les fantômes d'animation. */
 function iconVisual(it: Item) {
@@ -875,6 +905,14 @@ function genieFx(it: Item) {
       { duration: 260 / speed(), easing: "ease-out" },
     );
   });
+}
+
+/** L'icône « avale » la fenêtre : petit écrasement. */
+function squash(it: Item) {
+  iconVisual(it)?.animate(
+    [{ transform: "scale(1, 1)" }, { transform: "scale(1.08, 0.86)" }, { transform: "scale(1, 1)" }],
+    { duration: 260 / speed(), easing: "ease-out" },
+  );
 }
 
 /** Restauration : l'icône fait un petit saut. */
@@ -1048,12 +1086,18 @@ async function main() {
   });
   await on<boolean>("dock://drag", (over) => dock.classList.toggle("drop-target", over));
   await on<boolean>("dock://hover", onHover);
-  await on<{ exe: string; minimized: boolean }>("sola://minimize", (m) => {
+  await on<{ exe: string; minimized: boolean; shot: { path: string; x: number; y: number; w: number; h: number } | null }>("sola://minimize", (m) => {
     const exe = lower(m.exe);
     const it = items.find((i) => i.exe === exe);
     if (!it) return;
-    if (m.minimized) genieFx(it);
-    else restoreFx(it);
+    if (!m.minimized) return restoreFx(it);
+    const v = iconVisual(it);
+    if (m.shot && v && !reduceMotion()) {
+      // Vrai génie : l'instantané de la fenêtre est aspiré dans l'icône (plein écran, genie.rs).
+      const r = v.getBoundingClientRect();
+      void invoke("genie_play", { shot: m.shot, label: WINDOW_LABEL, icon: [r.left, r.top, r.width, r.height] });
+      setTimeout(() => squash(it), 460 / speed());
+    } else genieFx(it);
   });
   await on<boolean>("dock://fullscreen", (f) => {
     fullscreen = f;
@@ -1063,6 +1107,7 @@ async function main() {
     glass.pause(f);
     if (f) onHover(false);
     layout();
+    if (!f) setTimeout(settle, 60); // fenêtre remontrée : on redessine pour de bon
   });
   window.addEventListener("resize", () => {
     kick();

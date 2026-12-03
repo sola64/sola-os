@@ -26,7 +26,7 @@ export interface Theme {
   };
   blur: { material: "acrylic" | "mica" | "none"; amount: number };
   radius: { small: number; medium: number; large: number; island: number };
-  animation: { speed: number; stiffness: number; damping: number };
+  animation: { speed: number; stiffness: number; damping: number; reduced?: boolean };
   font: { family: string; mono: string; weight: number; size: number };
 }
 

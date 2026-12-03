@@ -3,7 +3,7 @@ import "../../styles/base.css";
 import "./menubar.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type MusicState } from "../../core/api";
-import { initTheme } from "../../core/theme";
+import { dur, initTheme } from "../../core/theme";
 import { hydrateIcons, icon } from "../../core/icons";
 import { describe } from "../island/panels";
 import type { CalendarEvent, Weather } from "../../core/api";
@@ -70,13 +70,32 @@ async function setWinHeight(h: number) {
   await invoke("menubar_set_height", { label: WINDOW_LABEL, height: h }).catch(() => {});
 }
 
+// Fermeture en fondu (comme sur Mac) : l'état est fermé tout de suite, les panneaux s'effacent
+// puis la fenêtre reprend la hauteur de la barre. Une réouverture pendant le fondu l'annule.
+let closeGen = 0;
 function closeAll() {
-  void setWinHeight(BAR_H);
-  hidePanels();
+  const shown = [menu, sub, cc, nc].filter((e) => !e.hidden);
+  const ms = dur(170);
+  const gen = ++closeGen;
+  openKind = null;
+  document.querySelectorAll(".item.open").forEach((e) => e.classList.remove("open"));
+  if (!shown.length || ms === 0) {
+    void setWinHeight(BAR_H);
+    hidePanels();
+    return;
+  }
+  for (const e of shown) e.classList.add("closing");
+  window.setTimeout(() => {
+    if (gen !== closeGen) return;
+    void setWinHeight(BAR_H);
+    hidePanels();
+  }, ms);
 }
 
 /** Cache menus et panneaux sans changer la hauteur de la fenêtre. */
 function hidePanels() {
+  closeGen++;
+  for (const e of [menu, sub, cc, nc]) e.classList.remove("closing");
   menu.hidden = true;
   sub.hidden = true;
   cc.hidden = true;
@@ -133,6 +152,7 @@ function fillMenu(box: HTMLElement, items: Item[], level: number) {
           d.append(k);
         }
         d.addEventListener("mouseenter", () => {
+          moveHl(box, d);
           if (level > 0) return;
           if (it.children?.length) openSub(d, it.children);
           else {
@@ -142,6 +162,9 @@ function fillMenu(box: HTMLElement, items: Item[], level: number) {
         });
         d.addEventListener("click", () => {
           if (it.children?.length) return;
+          // Comme sur Mac : l'élément choisi clignote, puis le menu s'efface.
+          box.classList.add("picked");
+          d.classList.add("flash");
           closeAll();
           it.run?.();
         });
@@ -149,6 +172,28 @@ function fillMenu(box: HTMLElement, items: Item[], level: number) {
       return d;
     }),
   );
+  box.classList.remove("picked");
+  const hl = document.createElement("div");
+  hl.className = "hl";
+  box.prepend(hl);
+  box.onmouseleave = () => hl.classList.remove("on");
+}
+
+/** Surbrillance unique qui glisse d'un élément à l'autre. */
+function moveHl(box: HTMLElement, item: HTMLElement) {
+  const hl = box.querySelector<HTMLElement>(":scope > .hl");
+  if (!hl) return;
+  const first = !hl.classList.contains("on");
+  if (first) hl.style.transition = "none";
+  hl.style.transform = `translateY(${item.offsetTop}px)`;
+  hl.style.height = `${item.offsetHeight}px`;
+  hl.style.left = `${item.offsetLeft}px`;
+  hl.style.width = `${item.offsetWidth}px`;
+  hl.classList.toggle("on", !item.classList.contains("off"));
+  if (first) {
+    void hl.offsetWidth;
+    hl.style.transition = "";
+  }
 }
 
 function openSub(anchor: HTMLElement, items: Item[]) {
@@ -290,7 +335,7 @@ let notifs: CenterItem[] = [];
 
 async function toggleNC() {
   if (openKind === "nc") return closeAll();
-  closeAll();
+  hidePanels();
   // Panneau sur toute la hauteur de l'écran, collé à droite (comme sur Mac).
   await setWinHeight(Math.max(OPEN_H, window.screen.height));
   openKind = "nc";
@@ -421,7 +466,7 @@ let volTimer = 0;
 
 async function toggleCC() {
   if (openKind === "cc") return closeAll();
-  closeAll();
+  hidePanels();
   await setWinHeight(OPEN_H);
   openKind = "cc";
   $("cc-btn").classList.add("open");
@@ -527,22 +572,64 @@ let askPass = ""; // réseau qui attend son mot de passe
 let detailErr = "";
 
 function openDetail(kind: "wifi" | "bluetooth") {
+  const tile = $(kind === "wifi" ? "t-wifi" : "t-bt").getBoundingClientRect();
+  const before = cc.offsetHeight;
   detail = kind;
   askPass = busy = detailErr = "";
   cc.classList.add("detail-open");
   $("cc-detail").hidden = false;
   renderDetail();
+  // Comme sur Mac : le détail « sort » de la tuile cliquée, et le panneau change de taille en douceur.
+  const ms = dur(320);
+  if (ms) {
+    const d = $("cc-detail").getBoundingClientRect();
+    const inset = `inset(${Math.max(0, tile.top - d.top)}px ${Math.max(0, d.right - tile.right)}px ${Math.max(0, d.bottom - tile.bottom)}px ${Math.max(0, tile.left - d.left)}px round 12px)`;
+    $("cc-detail").animate(
+      [{ clipPath: inset, opacity: 0.4 }, { clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 1 }],
+      { duration: ms, easing: "cubic-bezier(0.3, 1.1, 0.4, 1)" },
+    );
+    resizeCC(before, ms);
+  }
   sendRects();
   void loadDetail();
 }
 
 function closeDetail() {
+  const before = cc.offsetHeight;
   detail = null;
   cc.classList.remove("detail-open");
   $("cc-detail").hidden = true;
+  const ms = cc.hidden || cc.classList.contains("closing") ? 0 : dur(280);
+  if (ms) {
+    for (const el of cc.children) {
+      if ((el as HTMLElement).id !== "cc-detail") {
+        (el as HTMLElement).animate([{ opacity: 0, transform: "scale(0.97)" }, { opacity: 1, transform: "none" }], { duration: ms, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      }
+    }
+    resizeCC(before, ms);
+  }
   sendRects();
 }
 $("dt-back").addEventListener("click", closeDetail);
+
+let ccResize: Animation | null = null;
+
+/** Anime la hauteur du Centre de contrôle de `from` vers sa hauteur actuelle. */
+function resizeCC(from: number, ms: number) {
+  // Une animation de taille encore en cours fausserait la mesure : on repart de la hauteur affichée.
+  ccResize?.cancel();
+  const to = cc.offsetHeight;
+  if (Math.abs(to - from) < 2) return;
+  cc.style.overflow = "hidden";
+  const anim = cc.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: ms, easing: "cubic-bezier(0.3, 1.05, 0.4, 1)" });
+  ccResize = anim;
+  anim.finished.catch(() => {}).finally(() => {
+    if (ccResize !== anim) return; // remplacée par une autre
+    ccResize = null;
+    cc.style.overflow = "";
+    sendRects();
+  });
+}
 
 async function loadDetail() {
   if (detail === "wifi") {
@@ -566,7 +653,12 @@ async function loadDetail() {
     paired = await invoke<Paired[]>("bt_paired").catch(() => paired);
     scanning = false;
   }
-  if (detail) renderDetail();
+  if (detail) {
+    const before = cc.offsetHeight;
+    renderDetail();
+    const ms = dur(240);
+    if (ms) resizeCC(before, ms);
+  }
   sendRects();
 }
 

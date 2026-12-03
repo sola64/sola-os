@@ -75,6 +75,15 @@ button {
     box-shadow var(--sola-dur-slow) var(--sola-ease-out) !important;
 }
 
+/* Réglage « Animations : réduites » : plus de mouvement, les changements sont immédiats. */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --sola-dur-fast: 0ms;

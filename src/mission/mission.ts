@@ -4,7 +4,7 @@ import "../styles/base.css";
 import "./mission.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { on } from "../core/api";
-import { initTheme } from "../core/theme";
+import { dur as scaled, initTheme } from "../core/theme";
 
 interface MW { hwnd: string; title: string; app: string; icon: string | null; x: number; y: number; w: number; h: number }
 interface Rect { x: number; y: number; w: number; h: number }
@@ -18,7 +18,9 @@ let targets: Rect[] = [];
 let anim = 0;
 let shown = false;
 
-const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+// Ouverture : arrivée avec un très léger dépassement (comme sur Mac) ; fermeture : douce, sans rebond.
+const easeOpen = (t: number) => 1 + 2.1 * Math.pow(t - 1, 3) + 1.1 * Math.pow(t - 1, 2);
+const easeClose = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Grille : le nombre de colonnes qui laisse les aperçus les plus grands (jamais agrandis). */
@@ -72,9 +74,10 @@ function sendSlots(t: number) {
 function animate(from: number, to: number, ms: number, done?: () => void) {
   cancelAnimationFrame(anim);
   const t0 = performance.now();
-  const dur = ms / (Number(getComputedStyle(root).getPropertyValue("--sola-speed")) || 1);
+  const dur = scaled(ms);
+  const ease = to > from ? easeOpen : easeClose;
   const step = (now: number) => {
-    const p = Math.min(1, (now - t0) / dur);
+    const p = dur > 0 ? Math.min(1, Math.max(0, (now - t0) / dur)) : 1;
     sendSlots(lerp(from, to, ease(p)));
     if (p < 1) anim = requestAnimationFrame(step);
     else done?.();
@@ -122,7 +125,7 @@ function open(list: MW[]) {
   root.classList.add("open");
   if (!wins.length) return;
   sendSlots(0);
-  animate(0, 1, 320, () => root.classList.add("ready"));
+  animate(0, 1, 420, () => root.classList.add("ready"));
 }
 
 /** Fermeture animée ; avec une fenêtre choisie, elle passe ensuite au premier plan. */
@@ -132,7 +135,7 @@ function close(hwnd?: string) {
   root.classList.remove("ready", "open");
   const finish = () => void invoke(hwnd ? "mission_activate" : "mission_hide", hwnd ? { hwnd } : {});
   if (!wins.length) return finish();
-  animate(1, 0, 260, finish);
+  animate(1, 0, 300, finish);
 }
 
 document.addEventListener("click", () => close());

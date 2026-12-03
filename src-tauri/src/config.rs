@@ -33,12 +33,14 @@ pub struct Config {
     pub theme: String,
     /// "windows" = couleur d'accent de Windows (comme macOS suit la couleur système) ; "theme" = celle du thème.
     pub accent: String,
+    /// Animations : "normal", "fast" (plus rapides) ou "reduced" (presque aucune, PC peu puissants).
+    pub motion: String,
     pub modules: BTreeMap<String, ModuleConfig>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { theme: "sola-nuit".into(), accent: "windows".into(), modules: BTreeMap::new() }
+        Self { theme: "sola-nuit".into(), accent: "windows".into(), motion: "normal".into(), modules: BTreeMap::new() }
     }
 }
 

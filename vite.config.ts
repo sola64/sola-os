@@ -27,6 +27,7 @@ export default defineConfig({
         hud: resolve(root, "hud/index.html"),
         launchpad: resolve(root, "launchpad/index.html"),
         screensaver: resolve(root, "screensaver/index.html"),
+        genie: resolve(root, "genie/index.html"),
         snap: resolve(root, "snap/index.html"),
         mission: resolve(root, "mission/index.html"),
         shot: resolve(root, "shot/index.html"),

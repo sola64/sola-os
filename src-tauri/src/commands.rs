@@ -972,6 +972,22 @@ pub fn accent_set(source: String) {
     crate::themes::broadcast(app);
 }
 
+// ---------- Animations ----------
+
+/// "normal", "fast" ou "reduced".
+#[tauri::command]
+pub fn motion_get() -> String {
+    crate::config::get(crate::modules::screens::app()).motion
+}
+
+#[tauri::command]
+pub fn motion_set(value: String) {
+    let app = crate::modules::screens::app();
+    let v = if value == "fast" || value == "reduced" { value } else { "normal".into() };
+    crate::config::update(app, |c| c.motion = v);
+    crate::themes::broadcast(app);
+}
+
 // ---------- Launchpad ----------
 
 #[tauri::command]
@@ -1120,4 +1136,26 @@ pub async fn night_light_get() -> Option<bool> {
 #[tauri::command]
 pub async fn night_light_set(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::services::cc::set_night_light(on)).await.map_err(|e| e.to_string())?
+}
+
+// ---------- Effet génie ----------
+
+#[derive(serde::Deserialize)]
+pub struct GenieShot {
+    path: String,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+#[tauri::command]
+pub fn genie_play(shot: GenieShot, label: String, icon: [f64; 4]) {
+    let s = crate::modules::genie::Shot { path: shot.path, x: shot.x, y: shot.y, w: shot.w, h: shot.h };
+    crate::modules::genie::play(crate::modules::screens::app(), s, label, icon);
+}
+
+#[tauri::command]
+pub fn genie_done() {
+    crate::modules::genie::done(crate::modules::screens::app());
 }

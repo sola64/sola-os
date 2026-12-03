@@ -10,11 +10,14 @@ pub const EVENT: &str = "sola://minimize";
 struct Change {
     exe: String,
     minimized: bool,
+    /// Instantané pour l'effet génie (réduction seulement).
+    shot: Option<crate::modules::genie::Shot>,
 }
 
 pub fn start() {
     #[cfg(windows)]
     std::thread::spawn(win::run);
+    crate::modules::genie::prepare(crate::modules::screens::app());
 }
 
 #[cfg(windows)]
@@ -34,11 +37,14 @@ mod win {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         let Some(exe) = crate::services::windows::exe_of_pid(pid) else { return };
         let app = crate::modules::screens::app();
+        let minimized = event == EVENT_SYSTEM_MINIMIZESTART;
+        // Instantané tout de suite : la fenêtre est encore affichée au début de la réduction.
+        let shot = if minimized { crate::modules::genie::snapshot(hwnd) } else { None };
         crate::modules::screens::emit_to_module(
             app,
             &crate::modules::window_label("dock"),
             super::EVENT,
-            super::Change { exe, minimized: event == EVENT_SYSTEM_MINIMIZESTART },
+            super::Change { exe, minimized, shot },
         );
     }
 

@@ -9,6 +9,17 @@ export function currentTheme() {
   return current;
 }
 
+/** Animations réduites (réglage de Sola OS, ou « réduire les animations » de Windows). */
+export function motionReduced() {
+  return document.documentElement.classList.contains("reduce-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Durée d'une animation scriptée (ms), selon la vitesse choisie ; 0 si les animations sont réduites. */
+export function dur(ms: number) {
+  if (motionReduced()) return 0;
+  return ms / (Number(getComputedStyle(document.documentElement).getPropertyValue("--sola-speed")) || 1);
+}
+
 export function onTheme(cb: Listener) {
   listeners.add(cb);
   if (current) cb(current);
@@ -49,10 +60,12 @@ export function applyTheme(t: Theme, animate = true) {
   s.setProperty("--sola-weight", String(t.font.weight));
   s.setProperty("--sola-size", `${t.font.size}px`);
 
+  const reduced = !!t.animation.reduced;
+  root.classList.toggle("reduce-motion", reduced);
   s.setProperty("--sola-speed", String(speed));
-  s.setProperty("--sola-dur-fast", `${Math.round(150 / speed)}ms`);
-  s.setProperty("--sola-dur", `${Math.round(240 / speed)}ms`);
-  s.setProperty("--sola-dur-slow", `${Math.round(380 / speed)}ms`);
+  s.setProperty("--sola-dur-fast", reduced ? "0ms" : `${Math.round(150 / speed)}ms`);
+  s.setProperty("--sola-dur", reduced ? "0ms" : `${Math.round(240 / speed)}ms`);
+  s.setProperty("--sola-dur-slow", reduced ? "0ms" : `${Math.round(380 / speed)}ms`);
 
   root.dataset.material = t.blur.material;
   // Clair ou sombre (d'après la couleur du texte) : certaines vues s'adaptent (widgets, Dock…).

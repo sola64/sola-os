@@ -20,6 +20,7 @@ pub mod launchpad;
 pub mod snap;
 pub mod mission;
 pub mod screensaver;
+pub mod genie;
 pub mod widgets;
 pub mod notch;
 
