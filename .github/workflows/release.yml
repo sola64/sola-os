@@ -80,4 +80,5 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
-          args: --config "{\"bundle\":{\"createUpdaterArtifacts\":true}}"
+          # Réglage de publication dans un fichier (du JSON en ligne de commande est mal lu sous Windows).
+          args: --config src-tauri/tauri.release.conf.json
