@@ -51,7 +51,10 @@ pub fn default_options() -> Value {
         "opacity": 0.55,
         "showDate": true,
         "showSeconds": false,
-        "showBatteryPercent": true
+        "showBatteryPercent": true,
+        "showWeather": true,
+        "showNextEvent": true,
+        "showTrayApps": true
     })
 }
 

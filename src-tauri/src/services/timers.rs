@@ -131,6 +131,8 @@ fn alert(app: &AppHandle, id: String, title: String, subtitle: String, icon: &st
     island::push_activity(
         app,
         island::Activity {
+            started_at: None,
+            target: None,
             id,
             kind: "alert".into(),
             title,

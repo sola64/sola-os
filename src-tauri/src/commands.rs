@@ -988,6 +988,27 @@ pub fn motion_set(value: String) {
     crate::themes::broadcast(app);
 }
 
+// ---------- Icônes harmonisées ----------
+
+/// Icône à afficher pour une icône en cache (version en carré arrondi si le réglage est actif).
+#[tauri::command]
+pub async fn icon_present(path: String) -> String {
+    tauri::async_runtime::spawn_blocking(move || crate::services::iconshape::present(&path)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn icons_get() -> String {
+    crate::config::get(crate::modules::screens::app()).icons
+}
+
+#[tauri::command]
+pub fn icons_set(value: String) {
+    let app = crate::modules::screens::app();
+    let v = if value == "original" { "original" } else { "uniform" };
+    crate::config::update(app, |c| c.icons = v.to_string());
+    crate::themes::broadcast(app);
+}
+
 // ---------- Launchpad ----------
 
 #[tauri::command]
@@ -1158,4 +1179,72 @@ pub fn genie_play(shot: GenieShot, label: String, icon: [f64; 4]) {
 #[tauri::command]
 pub fn genie_done() {
     crate::modules::genie::done(crate::modules::screens::app());
+}
+
+// ---------- Menus Batterie et Réseau détaillés ----------
+
+#[tauri::command]
+pub async fn net_details() -> crate::services::details::NetDetails {
+    tauri::async_runtime::spawn_blocking(crate::services::details::net).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn battery_details() -> crate::services::details::BatteryDetails {
+    tauri::async_runtime::spawn_blocking(crate::services::details::battery).await.unwrap_or_default()
+}
+
+// ---------- Modes Concentration ----------
+
+#[tauri::command]
+pub fn focus_set(mode: String) {
+    crate::services::status::set_focus(&mode);
+}
+
+#[tauri::command]
+pub fn focus_allow_get() -> std::collections::BTreeMap<String, Vec<String>> {
+    crate::config::get(crate::modules::screens::app()).focus_allow
+}
+
+#[tauri::command]
+pub fn focus_allow_set(mode: String, apps: Vec<String>) {
+    let apps: Vec<String> = apps.into_iter().map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect();
+    crate::config::update(crate::modules::screens::app(), |c| {
+        c.focus_allow.insert(mode, apps);
+    });
+}
+
+// ---------- Appels et ouverture depuis l'Island ----------
+
+#[tauri::command]
+pub async fn activity_open(target: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::calls::open_target(&target)).await;
+}
+
+#[tauri::command]
+pub async fn mic_mute_toggle() -> Option<bool> {
+    tauri::async_runtime::spawn_blocking(crate::services::calls::toggle_mic).await.ok().flatten()
+}
+
+// ---------- Applis en arrière-plan (barre des menus) ----------
+
+#[tauri::command]
+pub async fn tray_apps() -> Vec<crate::services::trayapps::TrayApp> {
+    tauri::async_runtime::spawn_blocking(crate::services::trayapps::list).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn tray_open(path: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::trayapps::open(&path)).await;
+}
+
+#[tauri::command]
+pub async fn tray_quit(path: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::trayapps::quit(&path)).await;
+}
+
+// ---------- Boutons façon Mac ----------
+
+#[tauri::command]
+pub fn lights_action(kind: String) {
+    crate::modules::lights::action(&kind);
 }

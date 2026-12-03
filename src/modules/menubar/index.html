@@ -16,11 +16,15 @@
         <div class="appmenus" id="appmenus"></div>
       </div>
       <div class="right" id="right">
+        <div class="tray" id="tray"></div>
         <button class="item upd" id="upd" hidden><svg data-icon="download"></svg><span>Mettre à jour</span></button>
+        <button class="item ev" id="ev" hidden></button>
+        <button class="item wx" id="wx" hidden></button>
         <button class="item" id="music" hidden></button>
         <button class="item" id="battery" hidden></button>
         <button class="item" id="net"></button>
         <button class="item" id="vol"></button>
+        <button class="item" id="focus-ind" hidden></button>
         <button class="item" id="cc-btn" title="Centre de contrôle">
           <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="6" rx="3" /><circle cx="15" cy="8" r="1.6" class="f" /><rect x="3" y="13" width="18" height="6" rx="3" /><circle cx="9" cy="16" r="1.6" class="f" /></svg>
         </button>
@@ -53,7 +57,7 @@
           <button class="tg" id="t-quick"><i><svg data-icon="sliders"></svg></i><span><b>Réglages rapides</b><small>Windows</small></span></button>
         </div>
         <div class="col">
-          <button class="tile tg" id="t-dnd"><i><svg data-icon="moon-fill"></svg></i><span><b>Ne pas déranger</b><small id="dnd-sub"></small></span></button>
+          <button class="tile tg more" id="t-dnd" title="Clic sur l'icône : activer ou désactiver. Sur le nom : choisir le mode."><i id="focus-ico"><svg data-icon="moon-fill"></svg></i><span><b>Concentration</b><small id="dnd-sub"></small></span></button>
           <div class="minis">
             <button class="tile tg mini" id="t-dark"><i><svg data-icon="appearance-fill"></svg></i><span><b>Mode sombre</b></span></button>
             <button class="tile tg mini" id="t-night"><i><svg data-icon="night"></svg></i><span><b>Éclairage nocturne</b></span></button>

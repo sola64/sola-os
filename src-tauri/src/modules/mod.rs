@@ -21,6 +21,7 @@ pub mod snap;
 pub mod mission;
 pub mod screensaver;
 pub mod genie;
+pub mod lights;
 pub mod widgets;
 pub mod notch;
 
@@ -214,6 +215,19 @@ pub fn registry() -> Vec<ModuleDef> {
             open: screensaver::open,
             close: screensaver::close,
             on_options: screensaver::on_options,
+        },
+        ModuleDef {
+            id: lights::ID,
+            name: "Boutons façon Mac",
+            description: "Rouge, jaune, vert sur les fenêtres (pas celles qui dessinent les leurs).",
+            icon: "lights",
+            available: true,
+            listed: true,
+            enabled_by_default: true,
+            default_options: lights::default_options,
+            open: lights::open,
+            close: lights::close,
+            on_options: lights::on_options,
         },
     ]
 }

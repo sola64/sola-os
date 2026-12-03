@@ -4,7 +4,7 @@
 // (à priorité égale, la plus récente). Quand elle expire, la suivante reprend sa place,
 // et l'horloge revient quand il n'y a plus rien.
 
-export type ActivityKind = "alert" | "volume" | "device" | "notification" | "timer" | "music";
+export type ActivityKind = "alert" | "volume" | "call" | "device" | "notification" | "live" | "timer" | "music";
 
 export interface Activity {
   id: string;
@@ -20,13 +20,19 @@ export interface Activity {
   progress?: number | null;
   endsAt?: number | null;
   durationMs?: number | null;
+  /** Début (ms) : durée écoulée affichée (appel). */
+  startedAt?: number | null;
+  /** Ce qu'un clic ouvre : « app:<id> » ou « exe:<nom> ». */
+  target?: string | null;
 }
 
 export const PRIORITY: Record<ActivityKind, number> = {
   alert: 100,
   volume: 80,
+  call: 75,
   device: 70,
   notification: 60,
+  live: 50,
   timer: 40,
   music: 20,
 };
@@ -35,8 +41,10 @@ export const PRIORITY: Record<ActivityKind, number> = {
 const DEFAULT_DURATION: Record<ActivityKind, number> = {
   alert: 9000,
   volume: 1600,
+  call: 0,
   device: 4500,
   notification: 5000,
+  live: 0,
   timer: 0,
   music: 0,
 };

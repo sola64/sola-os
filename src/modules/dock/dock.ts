@@ -10,6 +10,7 @@ import { initTheme, motionReduced, onTheme } from "../../core/theme";
 import { Spring, themedSpring, type SpringConfig } from "../../core/spring";
 import { createGlass, type Rect } from "../../core/glass";
 import { genericApp, icon } from "../../core/icons";
+import { resetAppIcons, setAppIcon } from "../../core/appicon";
 
 interface DockOptions {
   iconSize: number;
@@ -162,7 +163,7 @@ function makeEl(it: Omit<Item, "el" | "spring">) {
   } else if (it.icon) {
     const img = document.createElement("img");
     img.className = "ico";
-    img.src = convertFileSrc(it.icon);
+    setAppIcon(img, it.icon);
     img.draggable = false;
     img.alt = "";
     el.append(img);
@@ -1050,6 +1051,8 @@ function applyOptions(o: Partial<DockOptions>) {
 window.addEventListener("error", (e) => void invoke("debug_log", { message: `dock : ${e.message} @${e.lineno}` }));
 window.addEventListener("unhandledrejection", (e) => void invoke("debug_log", { message: `dock : ${String(e.reason)}` }));
 
+let iconStyle: string | undefined;
+
 async function main() {
   document.documentElement.classList.add("dock-page");
   await initTheme();
@@ -1057,6 +1060,15 @@ async function main() {
     // Ressort vif, comme le Dock de macOS (les icônes suivent la souris sans traîner).
     springConfig = themedSpring({ stiffness: 520, damping: 38 }, t.animation.speed);
     for (const s of springs.values()) s.config = springConfig;
+    // Réglage « Icônes harmonisées » changé : on redessine les icônes.
+    if (iconStyle !== undefined && iconStyle !== t.icons) {
+      resetAppIcons();
+      for (const it of items) {
+        const img = it.el.querySelector<HTMLImageElement>("img.ico");
+        if (img && it.icon) setAppIcon(img, it.icon);
+      }
+    }
+    iconStyle = t.icons;
   });
   applyOptions(await api.moduleOptions<DockOptions>("dock"));
   await onModuleOptions<DockOptions>("dock", applyOptions);

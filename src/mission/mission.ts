@@ -4,6 +4,7 @@ import "../styles/base.css";
 import "./mission.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { on } from "../core/api";
+import { setAppIcon } from "../core/appicon";
 import { dur as scaled, initTheme } from "../core/theme";
 
 interface MW { hwnd: string; title: string; app: string; icon: string | null; x: number; y: number; w: number; h: number }
@@ -96,7 +97,7 @@ function buildTiles() {
       label.className = "label";
       if (w.icon) {
         const img = document.createElement("img");
-        img.src = convertFileSrc(w.icon);
+        setAppIcon(img, w.icon);
         img.alt = "";
         label.append(img);
       }

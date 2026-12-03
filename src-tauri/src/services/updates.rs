@@ -79,6 +79,8 @@ pub fn start() {
                     crate::modules::island::push_activity(
                         app,
                         crate::modules::island::Activity {
+                            started_at: None,
+                            target: None,
                             id: "update".into(),
                             kind: "notification".into(),
                             title: format!("Sola OS {v} est disponible"),

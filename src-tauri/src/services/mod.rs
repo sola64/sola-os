@@ -10,6 +10,11 @@ pub mod attention;
 pub mod audio;
 pub mod calendar;
 pub mod cc;
+pub mod trayapps;
+pub mod live;
+pub mod calls;
+pub mod details;
+pub mod iconshape;
 pub mod devices;
 pub mod favorites;
 pub mod lyrics;
@@ -66,5 +71,6 @@ pub fn init(app: &AppHandle) {
     winevents::start();
     updates::start();
     resume::start();
+    live::start(app);
     screenshot::start(app);
 }

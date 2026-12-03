@@ -1097,3 +1097,59 @@ svg .f {
 @keyframes panel-out {
   to { opacity: 0; }
 }
+
+/* ---------- Météo et prochain rendez-vous ---------- */
+.item.wx,
+.item.ev {
+  gap: 4px;
+}
+.item.wx .wx-i svg {
+  width: 15px;
+  height: 15px;
+}
+.item.wx .wx-i {
+  display: grid;
+  place-items: center;
+}
+.item.ev {
+  max-width: 260px;
+}
+.item.ev span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ev-dot {
+  flex: none;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--sola-accent);
+}
+
+
+/* ---------- Modes Concentration ---------- */
+.dt-row span .dt-sub {
+  display: block;
+  font-size: 10.5px;
+  color: var(--sola-text-muted);
+}
+.dt-row span {
+  white-space: normal;
+}
+#focus-ind svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Applis en arrière-plan ---------- */
+.tray {
+  display: flex;
+  align-items: center;
+}
+.item.tray-app img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  filter: saturate(0.85);
+}

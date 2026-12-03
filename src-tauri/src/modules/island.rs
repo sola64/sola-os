@@ -80,6 +80,12 @@ pub struct Activity {
     /// Image (data URL) à la place de l'icône : pochette d'album…
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Début (ms depuis l'époque Unix) : durée écoulée affichée (appel en cours).
+    #[serde(default)]
+    pub started_at: Option<f64>,
+    /// Ce qu'un clic ouvre : « app:<id d'appli> » ou « exe:<nom.exe> ».
+    #[serde(default)]
+    pub target: Option<String>,
 }
 
 /// État par fenêtre (une Island par écran), indexé par nom de fenêtre.
@@ -210,6 +216,8 @@ fn create(app: &AppHandle, label: &str, mon: &tauri::Monitor) -> tauri::Result<(
                         push_activity(
                             &handle,
                             Activity {
+                                started_at: None,
+                                target: None,
                                 id: format!("fav-{}", crate::services::music::now_ms() as u64),
                                 kind: "notification".into(),
                                 title: if n == 0 { "Déjà dans les favoris".into() } else if n == 1 { "Ajouté aux favoris".into() } else { format!("{n} favoris ajoutés") },
@@ -230,6 +238,8 @@ fn create(app: &AppHandle, label: &str, mon: &tauri::Monitor) -> tauri::Result<(
                         push_activity(
                             &handle,
                             Activity {
+                                started_at: None,
+                                target: None,
                                 id: format!("shelf-{}", crate::services::music::now_ms() as u64),
                                 kind: "notification".into(),
                                 title: if n == 1 { "Ajouté à l'étagère".into() } else { format!("{n} éléments sur l'étagère") },
@@ -333,8 +343,8 @@ pub fn set_hit_rect(app: &AppHandle, label: &str, rect: HitRect) {
 /// Affiche (ou met à jour) une activité dans toutes les Islands. Sans effet si elles sont fermées.
 /// (Appelé depuis des threads de fond : envoi filtré par nom, sans copier les fenêtres.)
 pub fn push_activity(app: &AppHandle, activity: Activity) {
-    // Ne pas déranger (Centre de contrôle) : plus de notifications dans l'Island.
-    if activity.kind == "notification" && crate::services::status::dnd() {
+    // Mode Concentration : seules les applis autorisées passent.
+    if activity.kind == "notification" && crate::services::status::focus_blocks(activity.title.split(" · ").next().unwrap_or("")) {
         return;
     }
     super::screens::emit_to_module(app, &base(), ACTIVITY_EVENT, activity);
@@ -431,56 +441,71 @@ fn tick(app: &AppHandle, tick: u32) {
 /// (une fenêtre agrandie garde sa barre de titre : l'Island reste).
 #[cfg(windows)]
 pub(crate) fn fullscreen_on(win: &WebviewWindow) -> bool {
-    use windows_sys::Win32::Foundation::RECT;
-    use windows_sys::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-    };
+    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowRect,
-        GetWindowThreadProcessId, IsZoomed,
+        GetClassNameW, GetDesktopWindow, GetShellWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowRect,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_EXSTYLE, GW_HWNDNEXT, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     let Ok(Some(mon)) = win.current_monitor() else {
         return false;
     };
+    let (mx, my) = (mon.position().x, mon.position().y);
+    let (mr, mb) = (mx + mon.size().width as i32, my + mon.size().height as i32);
     unsafe {
-        let fg = GetForegroundWindow();
-        if fg.is_null() || fg == GetShellWindow() || fg == GetDesktopWindow() {
-            return false;
+        let shell = GetShellWindow();
+        let desktop = GetDesktopWindow();
+        // Fenêtre « vraie » (pas un calque transparent d'Overwolf, Discord, Razer…, ni le bureau).
+        let real = |h: HWND| -> bool {
+            if h.is_null() || h == shell || h == desktop || IsWindowVisible(h) == 0 || IsIconic(h) != 0 {
+                return false;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, &mut pid);
+            if pid == std::process::id() {
+                return false;
+            }
+            let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+            if ex & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) != 0 {
+                return false;
+            }
+            let mut cloaked = 0u32;
+            DwmGetWindowAttribute(h, DWMWA_CLOAKED as u32, &mut cloaked as *mut _ as *mut _, 4);
+            if cloaked != 0 {
+                return false;
+            }
+            let mut buf = [0u16; 64];
+            let n = GetClassNameW(h, buf.as_mut_ptr(), buf.len() as i32);
+            let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+            !matches!(
+                class.as_str(),
+                "WorkerW" | "Progman" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow"
+            )
+        };
+        // La fenêtre la plus haute SUR CET ÉCRAN (même si on travaille sur un autre écran) :
+        // une vidéo en plein écran ici doit cacher la barre ici, comme sur Mac.
+        let mut h = GetTopWindow(std::ptr::null_mut());
+        let mut guard = 0;
+        while !h.is_null() && guard < 400 {
+            guard += 1;
+            if real(h) {
+                let mut r: RECT = std::mem::zeroed();
+                if GetWindowRect(h, &mut r) != 0 {
+                    let hmon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+                    let mut info: MONITORINFO = std::mem::zeroed();
+                    info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+                    if GetMonitorInfoW(hmon, &mut info) != 0 && info.rcMonitor.left == mx && info.rcMonitor.top == my {
+                        // Première vraie fenêtre de cet écran : plein écran si elle le couvre (pas agrandie).
+                        return IsZoomed(h) == 0 && r.left <= mx && r.top <= my && r.right >= mr && r.bottom >= mb;
+                    }
+                }
+            }
+            h = GetWindow(h, GW_HWNDNEXT);
         }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(fg, &mut pid);
-        if pid == std::process::id() {
-            return false;
-        }
-        let mut buf = [0u16; 64];
-        let n = GetClassNameW(fg, buf.as_mut_ptr(), buf.len() as i32);
-        let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
-        if matches!(
-            class.as_str(),
-            "WorkerW" | "Progman" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow"
-        ) {
-            return false;
-        }
-        if IsZoomed(fg) != 0 {
-            return false;
-        }
-        let mut r: RECT = std::mem::zeroed();
-        if GetWindowRect(fg, &mut r) == 0 {
-            return false;
-        }
-        // Le plein écran doit être sur l'écran de l'Island.
-        let hmon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
-        let mut info: MONITORINFO = std::mem::zeroed();
-        info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-        if GetMonitorInfoW(hmon, &mut info) == 0 {
-            return false;
-        }
-        let m = info.rcMonitor;
-        if m.left != mon.position().x || m.top != mon.position().y {
-            return false;
-        }
-        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+        false
     }
 }
 

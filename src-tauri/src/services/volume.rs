@@ -56,6 +56,8 @@ fn show(app: &AppHandle, s: VolumeState) {
     island::push_activity(
         app,
         island::Activity {
+            started_at: None,
+            target: None,
             id: "volume".into(),
             kind: "volume".into(),
             title: if s.muted { "Son coupé".into() } else { format!("{pct} %") },

@@ -1,0 +1,51 @@
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+.lights {
+  display: flex;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.l {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+  cursor: default;
+}
+.l.close { background: #ff5f57; }
+.l.min { background: #febc2e; }
+.l.max { background: #28c840; }
+.l:active { filter: brightness(0.8); }
+.l svg {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.l.max svg path {
+  fill: rgba(0, 0, 0, 0.55);
+  stroke: none;
+}
+/* Comme sur Mac : les symboles apparaissent au survol du groupe. */
+.lights:hover svg {
+  opacity: 1;
+}

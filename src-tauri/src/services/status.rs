@@ -36,31 +36,61 @@ pub struct Status {
     pub bluetooth: Option<bool>,
     pub dark: bool,
     pub dnd: bool,
+    /// Mode Concentration : "", "dnd", "work", "game" ou "sleep".
+    pub focus: String,
 }
 
 static WANTED: AtomicBool = AtomicBool::new(false);
-static DND: AtomicBool = AtomicBool::new(false);
+/// Mode Concentration actif ("" = aucun). Lu depuis la config au démarrage, gardé au redémarrage.
+static FOCUS: Mutex<String> = Mutex::new(String::new());
 static LAST: Mutex<Option<Status>> = Mutex::new(None);
 
 pub fn set_wanted(on: bool) {
     WANTED.store(on, Ordering::Relaxed);
 }
 
-/// Ne pas déranger (Sola) : l'Island n'affiche plus les notifications.
+/// Un mode Concentration est-il actif ?
 pub fn dnd() -> bool {
-    DND.load(Ordering::Relaxed)
+    !FOCUS.lock().unwrap().is_empty()
+}
+
+pub fn focus() -> String {
+    FOCUS.lock().unwrap().clone()
 }
 
 pub fn set_dnd(on: bool) {
-    DND.store(on, Ordering::Relaxed);
+    set_focus(if on { "dnd" } else { "" });
+}
+
+/// Change de mode Concentration ("" pour l'arrêter) et le garde pour le prochain démarrage.
+pub fn set_focus(mode: &str) {
+    let mode = if ["dnd", "work", "game", "sleep"].contains(&mode) { mode } else { "" };
+    *FOCUS.lock().unwrap() = mode.to_string();
+    let app = crate::modules::screens::app();
+    crate::config::update(app, |c| c.focus = mode.to_string());
     refresh_now();
+}
+
+/// Les notifications de cette appli sont-elles bloquées par le mode Concentration actif ?
+pub fn focus_blocks(app_name: &str) -> bool {
+    let mode = focus();
+    match mode.as_str() {
+        "" => false,
+        "work" | "game" => {
+            let cfg = crate::config::get(crate::modules::screens::app());
+            let name = app_name.to_lowercase();
+            !cfg.focus_allow.get(&mode).is_some_and(|l| l.iter().any(|a| !a.trim().is_empty() && name.contains(&a.trim().to_lowercase())))
+        }
+        _ => true,
+    }
 }
 
 pub fn current() -> Status {
     LAST.lock().unwrap().clone().unwrap_or_else(read)
 }
 
-pub fn start(_app: &AppHandle) {
+pub fn start(app: &AppHandle) {
+    *FOCUS.lock().unwrap() = crate::config::get(app).focus;
     std::thread::spawn(|| {
         super::winrt::com_init();
         loop {
@@ -90,7 +120,7 @@ pub fn refresh_now() {
 
 fn read() -> Status {
     let (wifi, bluetooth) = radios();
-    Status { battery: battery(), net: net(), wifi, bluetooth, dark: dark(), dnd: dnd() }
+    Status { battery: battery(), net: net(), wifi, bluetooth, dark: dark(), dnd: dnd(), focus: focus() }
 }
 
 // ---------------------------------------------------------------- batterie

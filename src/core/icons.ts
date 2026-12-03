@@ -70,8 +70,14 @@ import i_nav_snap from "@phosphor-icons/core/fill/square-split-horizontal-fill.s
 import i_nav_mission from "@phosphor-icons/core/fill/squares-four-fill.svg?raw";
 import i_nav_about from "@phosphor-icons/core/fill/info-fill.svg?raw";
 import i_nav_screensaver from "@phosphor-icons/core/fill/clock-fill.svg?raw";
+import i_nav_lights from "@phosphor-icons/core/fill/dots-three-circle-fill.svg?raw";
 import i_night from "@phosphor-icons/core/fill/sun-horizon-fill.svg?raw";
 import i_padlock from "@phosphor-icons/core/fill/lock-fill.svg?raw";
+import i_focus_work from "@phosphor-icons/core/fill/briefcase-fill.svg?raw";
+import i_focus_game from "@phosphor-icons/core/fill/game-controller-fill.svg?raw";
+import i_focus_sleep from "@phosphor-icons/core/fill/bed-fill.svg?raw";
+import i_phone from "@phosphor-icons/core/fill/phone-fill.svg?raw";
+import i_mic_off from "@phosphor-icons/core/regular/microphone-slash.svg?raw";
 import i_caret_left from "@phosphor-icons/core/regular/caret-left.svg?raw";
 import i_nav_general from "@phosphor-icons/core/fill/gear-six-fill.svg?raw";
 import i_nav_notch from "@phosphor-icons/core/fill/device-mobile-camera-fill.svg?raw";
@@ -180,8 +186,14 @@ const RAW = {
   "nav-mission": i_nav_mission,
   "nav-about": i_nav_about,
   "nav-screensaver": i_nav_screensaver,
+  "nav-lights": i_nav_lights,
   "night": i_night,
   "padlock": i_padlock,
+  "focus-work": i_focus_work,
+  "focus-game": i_focus_game,
+  "focus-sleep": i_focus_sleep,
+  "phone": i_phone,
+  "mic-off": i_mic_off,
   "caret-left": i_caret_left,
   "nav-general": i_nav_general,
   "nav-notch": i_nav_notch,

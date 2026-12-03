@@ -107,6 +107,7 @@ pub fn active(app: &AppHandle) -> Value {
             theme["colors"]["accent2"] = Value::String(format!("#{:02x}{:02x}{:02x}", l(r), l(g), l(b)));
         }
     }
+    theme["icons"] = Value::String(cfg.icons.clone());
     // Réglage « Animations » (Réglages › Apparence) : appliqué par-dessus le thème.
     let speed = theme["animation"]["speed"].as_f64().unwrap_or(1.0);
     match cfg.motion.as_str() {

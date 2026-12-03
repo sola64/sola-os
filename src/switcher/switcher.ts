@@ -1,10 +1,11 @@
 // Bascule entre applis façon Mac : la logique (ordre, sélection) vit dans Rust ; ici, l'affichage.
 import "../styles/base.css";
 import "./switcher.css";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { on } from "../core/api";
 import { initTheme } from "../core/theme";
 import { genericApp } from "../core/icons";
+import { setAppIcon } from "../core/appicon";
 
 interface SwitchApp { name: string; icon: string | null; hwnd: string; count: number }
 interface State { visible: boolean; apps: SwitchApp[]; index: number }
@@ -66,7 +67,7 @@ function render(s: State) {
         el.append(x);
         if (a.icon) {
           const img = document.createElement("img");
-          img.src = convertFileSrc(a.icon);
+          setAppIcon(img, a.icon);
           img.alt = "";
           el.append(img);
         } else {

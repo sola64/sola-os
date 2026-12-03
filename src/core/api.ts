@@ -27,6 +27,8 @@ export interface Theme {
   blur: { material: "acrylic" | "mica" | "none"; amount: number };
   radius: { small: number; medium: number; large: number; island: number };
   animation: { speed: number; stiffness: number; damping: number; reduced?: boolean };
+  /** "uniform" (icônes en carré arrondi) ou "original". */
+  icons?: string;
   font: { family: string; mono: string; weight: number; size: number };
 }
 

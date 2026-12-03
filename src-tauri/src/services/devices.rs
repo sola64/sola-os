@@ -72,6 +72,8 @@ fn notify_with(app: &AppHandle, kind: &str, title: String, subtitle: String, ico
     island::push_activity(
         app,
         island::Activity {
+            started_at: None,
+            target: None,
             id: format!("dev-{}-{}", icon, now_ms() as u64),
             kind: kind.into(),
             title,
@@ -125,11 +127,13 @@ fn privacy_loop(app: AppHandle) {
             // Une appli vient de commencer à filmer / écouter : on le dit, avec son nom.
             if let Some(n) = cam.iter().find(|a| !old_cam.contains(a)) {
                 notify(&app, "notification", format!("Caméra · {n}"), "utilise ta caméra".into(), "camera", 3500);
-            } else if let Some(n) = mic.iter().find(|a| !old_mic.contains(a)) {
+            } else if let Some(n) = mic.iter().find(|a| !old_mic.contains(a) && !super::calls::is_call_app(a)) {
                 notify(&app, "notification", format!("Micro · {n}"), "écoute ton micro".into(), "mic", 3500);
             }
         }
         first = false;
+        // Appel en cours (Discord, Teams…) : affiché dans l'Island tant que l'appli utilise le micro.
+        super::calls::update(&mic);
         publish(&app, |s| {
             s.camera = cam;
             s.microphone = mic;

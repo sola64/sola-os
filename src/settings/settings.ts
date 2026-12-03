@@ -71,6 +71,7 @@ const ICONS: Record<string, string> = {
   snap: "nav-snap",
   mission: "nav-mission",
   screensaver: "nav-screensaver",
+  lights: "nav-lights",
 }
 
 // ---------- navigation ----------
@@ -213,6 +214,18 @@ async function renderAccent() {
       switchEl(src !== "theme", (v) => void invoke("accent_set", { source: v ? "windows" : "theme" })),
     ),
     await motionRow(),
+    await iconsRow(),
+  );
+}
+
+async function iconsRow() {
+  const cur = await invoke<string>("icons_get").catch(() => "uniform");
+  return h("div", { class: "row" },
+    h("div", { class: "row-text" },
+      h("div", { class: "row-title" }, "Icônes d'applis harmonisées"),
+      h("div", { class: "row-sub" }, "Comme sur Mac : toutes les icônes en carré arrondi (Dock, Launchpad, Alt+Tab)."),
+    ),
+    switchEl(cur !== "original", (v) => void invoke("icons_set", { value: v ? "uniform" : "original" })),
   );
 }
 
@@ -679,7 +692,7 @@ function renderLauncher() {
 
 // ---------- Barre des menus ----------
 function renderMenubar() {
-  const m = snap.modules.find((x) => x.id === "menubar") as ModuleInfo<{ allScreens: boolean; reserveSpace: boolean; opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean }> | undefined;
+  const m = snap.modules.find((x) => x.id === "menubar") as ModuleInfo<{ allScreens: boolean; reserveSpace: boolean; opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }> | undefined;
   const box = $("menubar-options");
   if (!m) return box.replaceChildren();
   const o = m.options;
@@ -698,6 +711,9 @@ function renderMenubar() {
     row("Afficher la date", "Ex. « mer. 3 déc. » avant l'heure.", switchEl(o.showDate, (v) => set({ showDate: v }))),
     row("Afficher les secondes", "", switchEl(o.showSeconds, (v) => set({ showSeconds: v }))),
     row("Pourcentage de batterie", "Sur les PC portables.", switchEl(o.showBatteryPercent, (v) => set({ showBatteryPercent: v }))),
+    row("Météo", "La température et le temps qu'il fait, à côté de l'heure.", switchEl(o.showWeather !== false, (v) => set({ showWeather: v }))),
+    row("Applis en arrière-plan", "Discord, Steam… (celles qui ont une icône près de l'horloge de Windows). Clic : ouvrir.", switchEl(o.showTrayApps !== false, (v) => set({ showTrayApps: v }))),
+    row("Prochain rendez-vous", "Ex. « Réunion · Dans 15 min », quand il commence dans moins de 2 h.", switchEl(o.showNextEvent !== false, (v) => set({ showNextEvent: v }))),
   );
 }
 
@@ -760,6 +776,27 @@ function renderSaver() {
   box.replaceChildren(
     row("Économiseur d'écran", "L'heure en grand sur ton fond d'écran flouté. Jamais pendant un jeu ou une vidéo.", switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
     row("Démarrer après", "Sans toucher à la souris ni au clavier.", h("div", { class: "row-end" }, delay, h("button", { class: "btn", onclick: () => void invoke("screensaver_preview") }, "Aperçu"))),
+  );
+}
+
+// ---------- Modes Concentration ----------
+async function renderFocus() {
+  const allow = await invoke<Record<string, string[]>>("focus_allow_get").catch(() => ({}) as Record<string, string[]>);
+  const row = (title: string, sub: string, control: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)), control);
+  const field = (mode: string) => {
+    const i = h("input", { class: "input", type: "text", value: (allow[mode] ?? []).join(", "), placeholder: "Ex. Teams, Outlook" }) as HTMLInputElement;
+    const save = () => {
+      void invoke("focus_allow_set", { mode, apps: i.value.split(",") });
+      toast("Applis autorisées enregistrées");
+    };
+    i.addEventListener("change", save);
+    i.addEventListener("keydown", (e) => { if (e.key === "Enter") i.blur(); });
+    return i;
+  };
+  $("focus-options").replaceChildren(
+    row("Concentration · Travail", "Applis dont les notifications passent quand même (séparées par des virgules).", field("work")),
+    row("Concentration · Jeu", "Pareil pour le mode Jeu. « Ne pas déranger » et « Sommeil » bloquent tout.", field("game")),
   );
 }
 
@@ -1138,6 +1175,7 @@ async function refresh(full = true) {
     renderMenubar();
     renderCorners();
     renderSaver();
+    void renderFocus();
   }
   await refreshNotch();
 }

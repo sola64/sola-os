@@ -35,12 +35,24 @@ pub struct Config {
     pub accent: String,
     /// Animations : "normal", "fast" (plus rapides) ou "reduced" (presque aucune, PC peu puissants).
     pub motion: String,
+    /// Icônes d'applis : "uniform" (carrés arrondis, comme sur Mac) ou "original".
+    pub icons: String,
+    /// Mode Concentration actif : "" (aucun), "dnd", "work", "game" ou "sleep".
+    pub focus: String,
+    /// Applis dont les notifications passent quand même, par mode (« work », « game »).
+    pub focus_allow: BTreeMap<String, Vec<String>>,
     pub modules: BTreeMap<String, ModuleConfig>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { theme: "sola-nuit".into(), accent: "windows".into(), motion: "normal".into(), modules: BTreeMap::new() }
+        Self { theme: "sola-nuit".into(), accent: "windows".into(), motion: "normal".into(), icons: "uniform".into(),
+            focus: String::new(),
+            focus_allow: BTreeMap::from([
+                ("work".to_string(), ["Teams", "Outlook", "Slack", "Zoom", "Courrier", "Calendrier"].map(String::from).to_vec()),
+                ("game".to_string(), vec!["Discord".to_string()]),
+            ]),
+            modules: BTreeMap::new() }
     }
 }
 

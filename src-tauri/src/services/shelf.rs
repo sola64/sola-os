@@ -189,6 +189,8 @@ fn watch_downloads(app: AppHandle) {
                         island::push_activity(
                             &app,
                             island::Activity {
+                                started_at: None,
+                                target: None,
                                 id: format!("dl-{}", now_ms() as u64),
                                 kind: "notification".into(),
                                 title: "Téléchargement terminé".into(),

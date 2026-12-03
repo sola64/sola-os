@@ -10,7 +10,7 @@ import type { CalendarEvent, Weather } from "../../core/api";
 
 hydrateIcons();
 
-interface Options { opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean }
+interface Options { opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }
 interface Active { name: string; exe: string; hwnd: string }
 interface Status {
   battery: { percent: number; charging: boolean; saver: boolean } | null;
@@ -19,6 +19,7 @@ interface Status {
   bluetooth: boolean | null;
   dark: boolean;
   dnd: boolean;
+  focus?: string;
 }
 interface Volume { level: number; muted: boolean }
 
@@ -263,24 +264,68 @@ $("app").addEventListener("click", (e) => {
   ]);
 });
 
-$("net").addEventListener("click", (e) => {
+// Menus Réseau et Batterie détaillés (comme sur Mac) : ouverts tout de suite, complétés par les
+// mesures (une seconde) ; le débit se met à jour tant que le menu est ouvert.
+interface NetDetails { down: number; up: number; ip: string }
+interface BatteryDetails { minutesLeft: number | null; plugged: boolean; apps: { name: string; cpu: number }[] }
+
+const rate = (bps: number) =>
+  bps >= 1_000_000 ? `${(bps / 1_000_000).toFixed(1).replace(".", ",")} Mo/s` : bps >= 1000 ? `${Math.round(bps / 1000)} Ko/s` : `${bps} o/s`;
+
+function netItems(d: NetDetails | null): Item[] {
   const n = status?.net;
-  openMenu("net", e.currentTarget as HTMLElement, [
+  const on = !!n && n.kind !== "none";
+  return [
     { head: n?.kind === "wifi" ? "Wi-Fi" : n?.kind === "ethernet" ? "Ethernet" : "Réseau" },
-    { label: n && n.kind !== "none" ? `Connecté : ${n.name || "réseau"}` : "Pas de connexion", off: true },
+    { label: on ? `Connecté : ${n!.name || "réseau"}` : "Pas de connexion", off: true },
+    ...(on ? ([
+      { label: d?.ip ? `Adresse IP : ${d.ip}` : "Adresse IP : …", off: true },
+      { label: d ? `↓ ${rate(d.down)}   ↑ ${rate(d.up)}` : "Débit : mesure…", off: true },
+    ] as Item[]) : []),
     "sep",
+    ...(n?.kind === "wifi" ? ([{ label: "Réseaux Wi-Fi…", run: () => { void toggleCC().then(() => openDetail("wifi")); } }] as Item[]) : []),
     { label: "Réglages réseau…", run: () => open("ms-settings:network") },
-  ]);
+  ];
+}
+
+$("net").addEventListener("click", async (e) => {
+  await openMenu("net", e.currentTarget as HTMLElement, netItems(null));
+  while (openKind === "net") {
+    const d = await invoke<NetDetails>("net_details").catch(() => null);
+    if (openKind !== "net") break;
+    fillMenu(menu, netItems(d), 0);
+    sendRects();
+  }
 });
 
-$("battery").addEventListener("click", (e) => {
+function batteryItems(d: BatteryDetails | null): Item[] {
   const b = status?.battery;
-  openMenu("battery", e.currentTarget as HTMLElement, [
+  const left = d?.minutesLeft != null ? `${Math.floor(d.minutesLeft / 60)} h ${String(d.minutesLeft % 60).padStart(2, "0")} restantes` : null;
+  const source = d ? (d.plugged ? (b?.charging ? "Source : secteur (en charge)" : "Source : secteur") : "Source : batterie") : null;
+  const apps: Item[] = !d
+    ? [{ label: "Mesure…", off: true }]
+    : d.apps.length
+      ? d.apps.map((a) => ({ label: a.name, kbd: `${Math.round(a.cpu)} %`, off: true }))
+      : [{ label: "Aucune appli ne consomme beaucoup", off: true }];
+  return [
     { head: "Batterie" },
-    { label: b ? `${b.percent} %${b.charging ? " · en charge" : ""}${b.saver ? " · économie" : ""}` : "—", off: true },
+    { label: b ? `${b.percent} %${b.saver ? " · économie d'énergie" : ""}` : "—", off: true },
+    ...(left ? ([{ label: left, off: true }] as Item[]) : []),
+    ...(source ? ([{ label: source, off: true }] as Item[]) : []),
+    "sep",
+    { head: "Applis utilisant beaucoup d'énergie" },
+    ...apps,
     "sep",
     { label: "Réglages de la batterie…", run: () => open("ms-settings:batterysaver") },
-  ]);
+  ];
+}
+
+$("battery").addEventListener("click", async (e) => {
+  await openMenu("battery", e.currentTarget as HTMLElement, batteryItems(null));
+  const d = await invoke<BatteryDetails>("battery_details").catch(() => null);
+  if (openKind !== "battery") return;
+  fillMenu(menu, batteryItems(d), 0);
+  sendRects();
 });
 
 // ---------------------------------------------------------------- mise à jour de Sola OS
@@ -504,7 +549,9 @@ function renderCC() {
   const wifiSub = s?.wifi == null ? "Indisponible" : !s.wifi ? "Désactivé" : s.net.kind === "wifi" ? s.net.name || "Connecté" : "Non connecté";
   setToggle("t-wifi", s?.wifi ?? null, wifiSub);
   setToggle("t-bt", s?.bluetooth ?? null, s?.bluetooth == null ? "Indisponible" : s.bluetooth ? "Activé" : "Désactivé");
-  setToggle("t-dnd", s?.dnd ?? false, s?.dnd ? "Activé" : "Désactivé");
+  const fm = FOCUS_MODES.find((m) => m.id === s?.focus);
+  setToggle("t-dnd", !!fm, fm ? fm.name : "Désactivé");
+  $("focus-ico").innerHTML = icon(fm?.icon ?? "moon-fill");
   setToggle("t-dark", s?.dark ?? true, "");
   setToggle("t-night", night, "");
   if (detail) renderDetail();
@@ -562,7 +609,7 @@ interface WifiNet { ssid: string; bars: number; secured: boolean; connected: boo
 interface Paired { name: string; connected: boolean; icon: string }
 interface Battery { name: string; level: number }
 
-let detail: "wifi" | "bluetooth" | null = null;
+let detail: "wifi" | "bluetooth" | "focus" | null = null;
 let nets: WifiNet[] = [];
 let paired: Paired[] = [];
 let batteries: Battery[] = [];
@@ -571,8 +618,8 @@ let busy = ""; // réseau en cours de connexion
 let askPass = ""; // réseau qui attend son mot de passe
 let detailErr = "";
 
-function openDetail(kind: "wifi" | "bluetooth") {
-  const tile = $(kind === "wifi" ? "t-wifi" : "t-bt").getBoundingClientRect();
+function openDetail(kind: "wifi" | "bluetooth" | "focus") {
+  const tile = $(kind === "wifi" ? "t-wifi" : kind === "bluetooth" ? "t-bt" : "t-dnd").getBoundingClientRect();
   const before = cc.offsetHeight;
   detail = kind;
   askPass = busy = detailErr = "";
@@ -632,6 +679,7 @@ function resizeCC(from: number, ms: number) {
 }
 
 async function loadDetail() {
+  if (detail === "focus") return;
   if (detail === "wifi") {
     if (status?.wifi === false) return;
     // Liste déjà connue tout de suite, puis nouvelle recherche (quelques secondes).
@@ -673,6 +721,7 @@ function row(cls: string, ico: string, name: string, end: string, onClick?: () =
 
 function renderDetail() {
   if (!detail) return;
+  if (detail === "focus") return renderFocusDetail();
   const wifi = detail === "wifi";
   const on = wifi ? status?.wifi : status?.bluetooth;
   $("dt-title").textContent = wifi ? "Wi-Fi" : "Bluetooth";
@@ -761,22 +810,86 @@ async function joinWifi(n: WifiNet, password?: string) {
   renderCC();
 }
 
+function renderFocusDetail() {
+  $("dt-title").textContent = "Concentration";
+  const sw = $("dt-switch");
+  sw.setAttribute("aria-checked", String(!!status?.focus));
+  sw.removeAttribute("disabled");
+  $("dt-foot").textContent = "Réglages de Concentration…";
+  const sec = $("dt-sec");
+  sec.hidden = false;
+  sec.innerHTML = "<span>Modes</span>";
+  const list = $("dt-list");
+  list.replaceChildren(
+    ...FOCUS_MODES.map((m) => {
+      const r = row(status?.focus === m.id ? "on" : "", icon(m.icon), m.name, "", () => setFocus(status?.focus === m.id ? "" : m.id));
+      const small = document.createElement("small");
+      small.className = "dt-sub";
+      small.textContent = m.sub;
+      r.querySelector("span")!.append(small);
+      return r;
+    }),
+  );
+  sendRects();
+}
+
 $("dt-switch").addEventListener("click", async () => {
   if (!detail) return;
+  if (detail === "focus") return setFocus(status?.focus ? "" : lastFocus);
   await toggleRadio(detail);
   void loadDetail();
 });
 $("dt-foot").addEventListener("click", () => {
+  if (detail === "focus") {
+    closeAll();
+    return void invoke("open_settings_page", { page: "general" });
+  }
   const target = detail === "wifi" ? "ms-settings:network-wifi" : "ms-settings:bluetooth";
   closeAll();
   void invoke("launcher_open", { target });
 });
 $("t-quick").addEventListener("click", () => { closeAll(); void invoke("shell_action", { name: "quick" }); });
-$("t-dnd").addEventListener("click", () => {
-  const on = !status?.dnd;
-  if (status) status.dnd = on;
+// ---------------------------------------------------------------- modes Concentration
+
+const FOCUS_MODES = [
+  { id: "dnd", name: "Ne pas déranger", icon: "moon-fill", sub: "Aucune notification" },
+  { id: "work", name: "Travail", icon: "focus-work", sub: "Seulement les applis de travail" },
+  { id: "game", name: "Jeu", icon: "focus-game", sub: "Seulement Discord" },
+  { id: "sleep", name: "Sommeil", icon: "focus-sleep", sub: "Aucune notification" },
+];
+let lastFocus = localStorage.getItem("sola-last-focus") || "dnd";
+
+function setFocus(mode: string) {
+  if (mode) {
+    lastFocus = mode;
+    localStorage.setItem("sola-last-focus", mode);
+  }
+  if (status) {
+    status.focus = mode;
+    status.dnd = !!mode;
+  }
+  renderFocusInd();
   renderCC();
-  void invoke("dnd_set", { on });
+  void invoke("focus_set", { mode });
+}
+
+function renderFocusInd() {
+  const fm = FOCUS_MODES.find((m) => m.id === status?.focus);
+  const ind = $("focus-ind");
+  ind.hidden = !fm;
+  if (fm) {
+    ind.innerHTML = icon(fm.icon);
+    ind.title = `Concentration : ${fm.name}`;
+  }
+}
+
+$("t-dnd").addEventListener("click", (e) => {
+  if ((e.target as Element).closest("i")) setFocus(status?.focus ? "" : lastFocus);
+  else openDetail("focus");
+});
+$("focus-ind").addEventListener("click", async () => {
+  await toggleCC();
+  if (openKind === "cc") openDetail("focus");
 });
 $("t-dark").addEventListener("click", () => {
   const on = !status?.dark;
@@ -902,6 +1015,7 @@ async function openAppMenu(i: number, anchor: HTMLElement) {
 }
 
 function renderStatus() {
+  renderFocusInd();
   const s = status;
   const netEl = $("net");
   if (s) {
@@ -961,6 +1075,89 @@ function applyOptions(o: Partial<Options>) {
   document.documentElement.style.setProperty("--mb-opacity", String(opts.opacity));
   renderClock();
   renderStatus();
+  renderWxEv();
+  void refreshTray();
+}
+
+// ---------------------------------------------------------------- applis en arrière-plan
+
+interface TrayApp { name: string; path: string; icon: string | null }
+const MAX_TRAY = 6;
+let traySig = "";
+
+async function refreshTray() {
+  const box = $("tray");
+  const list = opts.showTrayApps === false ? [] : await invoke<TrayApp[]>("tray_apps").catch(() => [] as TrayApp[]);
+  const sig = list.map((a) => a.path + a.icon).join("|");
+  if (sig === traySig) return;
+  traySig = sig;
+  box.replaceChildren(
+    ...list.slice(0, MAX_TRAY).map((a, i) => {
+      const b = document.createElement("button");
+      b.className = "item tray-app";
+      b.title = a.name;
+      if (a.icon) {
+        const img = document.createElement("img");
+        img.src = convertFileSrc(a.icon);
+        img.alt = "";
+        b.append(img);
+      } else b.textContent = a.name.slice(0, 1);
+      b.addEventListener("click", () => void invoke("tray_open", { path: a.path }));
+      b.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        void openMenu(`tray-${i}`, b, [
+          { head: a.name },
+          { label: "Ouvrir", run: () => void invoke("tray_open", { path: a.path }) },
+          "sep",
+          { label: "Forcer à quitter…", run: () => { if (confirm(`Forcer ${a.name} à quitter ?`)) void invoke("tray_quit", { path: a.path }).then(refreshTray); } },
+        ]);
+      });
+      return b;
+    }),
+  );
+  sendRects();
+}
+setInterval(() => void refreshTray(), 10_000);
+
+// ---------------------------------------------------------------- météo et prochain rendez-vous
+
+let barWeather: Weather | null = null;
+let barEvents: CalendarEvent[] = [];
+
+function renderWxEv() {
+  const wx = $("wx");
+  const showWx = opts.showWeather !== false && !!barWeather;
+  wx.hidden = !showWx;
+  if (showWx && barWeather) {
+    const d = describe(barWeather.code, barWeather.isDay);
+    wx.innerHTML = `<span class="wx-i">${d.svg}</span><span></span>`;
+    wx.querySelector("span:last-child")!.textContent = `${Math.round(barWeather.temperature)}°`;
+    wx.title = `${barWeather.place.split(",")[0]} · ${d.label}`;
+  }
+  const ev = $("ev");
+  const now = Date.now();
+  // Prochain rendez-vous (pas les journées entières) : en cours, ou qui commence dans moins de 2 h.
+  const next = opts.showNextEvent === false ? undefined : barEvents.find((e) => !e.allDay && e.end > now && e.start - now < 2 * 3600_000);
+  ev.hidden = !next;
+  if (next) {
+    const mins = Math.round((next.start - now) / 60_000);
+    const when = next.start <= now ? "Maintenant" : mins < 60 ? `Dans ${Math.max(1, mins)} min` : `À ${new Date(next.start).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+    const title = next.title.length > 24 ? `${next.title.slice(0, 23)}…` : next.title;
+    ev.replaceChildren(Object.assign(document.createElement("i"), { className: "ev-dot" }), Object.assign(document.createElement("span"), { textContent: `${title} · ${when}` }));
+    ev.title = next.location ? `${next.title} — ${next.location}` : next.title;
+  }
+}
+
+async function initWxEv() {
+  barWeather = await api.weatherState().catch(() => null);
+  barEvents = await api.calendarEvents().catch(() => []);
+  renderWxEv();
+  await on<Weather | null>(EVENTS.weather, (w) => { barWeather = w; renderWxEv(); });
+  await on<CalendarEvent[]>(EVENTS.calendar, (e) => { barEvents = e; renderWxEv(); });
+  setInterval(renderWxEv, 30_000); // « Dans 15 min » reste juste
+  $("wx").addEventListener("click", () => void toggleNC());
+  $("ev").addEventListener("click", () => void toggleNC());
 }
 
 // ---------------------------------------------------------------- démarrage
@@ -969,6 +1166,7 @@ async function main() {
   await initTheme();
   applyOptions(await api.moduleOptions<Options>("menubar"));
   await onModuleOptions<Options>("menubar", applyOptions);
+  void initWxEv();
 
   await on<CenterItem[]>("sola://notif-center", (l) => {
     notifs = l;

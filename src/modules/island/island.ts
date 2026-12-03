@@ -2,6 +2,7 @@
 // Au repos : l'horloge, ou l'activité la plus prioritaire (alerte > volume > notification >
 // minuteur > musique). Au survol : vue agrandie à onglets (Aujourd'hui, Activité).
 // Devant une app en plein écran : elle s'efface.
+import { invoke } from "@tauri-apps/api/core";
 import "../../styles/base.css";
 import "./island.css";
 import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type MusicState, type TimersData } from "../../core/api";
@@ -133,12 +134,16 @@ const ICONS: Record<string, IconName> = {
   mouse: "mouse",
   keyboard: "keyboard",
   bluetooth: "bluetooth",
+  phone: "phone",
+  file: "file",
 }
 const DEFAULT_ICON: Record<Activity["kind"], string> = {
   alert: "alert",
   volume: "volume",
   device: "bluetooth",
   notification: "bell",
+  call: "phone",
+  live: "download",
   timer: "timer",
   music: "music",
 };
@@ -225,7 +230,19 @@ function update() {
 }
 
 // ---------- activité compacte ----------
+let micMuted = false;
+const callTrail = (a: Activity) =>
+  `<span class="call-mic${micMuted ? " muted" : ""}" title="Couper le micro">${icon(micMuted ? "mic-off" : "mic")}</span><span class="call-time">${formatCountdown(Date.now() - (a.startedAt ?? Date.now()))}</span>`;
+
 function trailFor(a: Activity) {
+  if (a.kind === "call") return callTrail(a);
+  // Téléchargement (taille et vitesse) ; une copie de fichiers a un pourcentage : la jauge plus bas.
+  if (a.kind === "live" && a.progress == null) {
+    const t = document.createElement("span");
+    t.className = "live-tr";
+    t.textContent = a.subtitle ?? "";
+    return t.outerHTML;
+  }
   if (a.kind === "music") return '<span class="eq"><i></i><i></i><i></i><i></i><i></i></span>';
   if (a.kind === "device" && a.progress != null) {
     // Anneau de batterie (vert, orange sous 30 %, rouge sous 15 %), le pourcentage au centre.
@@ -340,6 +357,10 @@ function tickActivities() {
   const cur = queue.current();
   if (cur?.endsAt && !isOpen()) {
     aTrail.textContent = formatCountdown(cur.endsAt - now);
+  }
+  if (cur?.kind === "call" && !isOpen()) {
+    const t = aTrail.querySelector(".call-time");
+    if (t) t.textContent = formatCountdown(now - (cur.startedAt ?? now));
   }
   renderMusicProgress();
   renderTimer();
@@ -910,8 +931,25 @@ function onHover(h: boolean) {
   );
 }
 
-island.addEventListener("click", () => {
+island.addEventListener("click", (e) => {
   const cur = queue.current();
+  // Appel : le micro coupe / rétablit le micro du PC ; ailleurs, on ramène l'appli devant.
+  if (cur?.kind === "call" && !isOpen()) {
+    if ((e.target as Element).closest(".call-mic")) {
+      void invoke<boolean | null>("mic_mute_toggle").then((m) => {
+        if (m == null) return;
+        micMuted = m;
+        aTrail.innerHTML = callTrail(cur);
+      });
+    } else if (cur.target) void invoke("activity_open", { target: cur.target });
+    return;
+  }
+  // Notification : un clic ouvre l'appli qui l'a envoyée (Windows ne permet pas d'y répondre d'ici).
+  if (cur?.kind === "notification" && cur.target && !isOpen()) {
+    void invoke("activity_open", { target: cur.target });
+    queue.end(cur.id);
+    return;
+  }
   // Une alerte se ferme d'un clic ; sinon le clic épingle / désépingle la vue agrandie.
   if (cur?.kind === "alert" && !isOpen()) {
     queue.end(cur.id);

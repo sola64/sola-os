@@ -307,6 +307,8 @@ pub fn start(app: &AppHandle) {
                     island::push_activity(
                         &a,
                         island::Activity {
+                            started_at: None,
+                            target: None,
                             id: format!("cal-{key}"),
                             kind: "alert".into(),
                             title: e.title.clone(),

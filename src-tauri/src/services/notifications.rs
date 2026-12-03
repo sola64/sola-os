@@ -127,7 +127,7 @@ fn run() {
                 continue;
             }
             {
-                if crate::services::status::dnd() {
+                if crate::services::status::focus_blocks(&app_name) {
                     continue;
                 }
                 let (title, body) = match lines.as_slice() {
@@ -138,6 +138,8 @@ fn run() {
                 island::push_activity(
                     app,
                     island::Activity {
+                        started_at: None,
+                        target: (!app_id.is_empty()).then(|| format!("app:{app_id}")),
                         id: format!("win-notif-{id}"),
                         kind: "notification".into(),
                         title: clip(&title, 80),

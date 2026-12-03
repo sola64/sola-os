@@ -5,6 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { on } from "../core/api";
 import { dur, initTheme } from "../core/theme";
 import { genericApp, hydrateIcons } from "../core/icons";
+import { setAppIcon } from "../core/appicon";
 
 hydrateIcons();
 
@@ -90,8 +91,12 @@ function tile(a: AppEntry, index: number) {
   const ico = document.createElement("div");
   ico.className = "ico";
   const known = icons.get(a.id);
-  if (known) ico.innerHTML = `<img src="${convertFileSrc(known)}" alt="">`;
-  else {
+  if (known) {
+    const img = document.createElement("img");
+    img.alt = "";
+    setAppIcon(img, known);
+    ico.replaceChildren(img);
+  } else {
     ico.innerHTML = genericApp();
   }
   const name = document.createElement("span");
@@ -124,7 +129,10 @@ async function loadIcons(p: number) {
         if (!path) return;
         const box = pagesEl.querySelector<HTMLElement>(`.app[data-id="${CSS.escape(a.id)}"] .ico`);
         if (box) {
-          box.innerHTML = `<img src="${convertFileSrc(path)}" alt="">`;
+          const img = document.createElement("img");
+          img.alt = "";
+          setAppIcon(img, path);
+          box.replaceChildren(img);
         }
       }),
     );
