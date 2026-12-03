@@ -20,6 +20,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
 
       - name: Version à publier
         id: version
@@ -37,6 +39,14 @@ jobs:
             Write-Host "Nouvelle version : v$v"
             "skip=false" >> $env:GITHUB_OUTPUT
           }
+          # Notes de version : le message du dernier commit qui a changé le numéro de version.
+          $notes = git log -1 --format=%B -- src-tauri/tauri.conf.json
+          "notes<<FIN" >> $env:GITHUB_OUTPUT
+          ($notes -join "`n") >> $env:GITHUB_OUTPUT
+          "FIN" >> $env:GITHUB_OUTPUT
+          # « gh release view » renvoie une erreur quand la release n'existe pas (cas normal d'une
+          # nouvelle version) : on ne la laisse pas faire échouer l'étape.
+          exit 0
 
       - uses: actions/setup-node@v4
         if: steps.version.outputs.skip == 'false'
@@ -66,7 +76,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Sola OS __VERSION__
-          releaseBody: ${{ github.event.head_commit.message }}
+          releaseBody: ${{ steps.version.outputs.notes }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
