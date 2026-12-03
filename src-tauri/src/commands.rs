@@ -1055,3 +1055,20 @@ pub fn mission_activate(app: AppHandle, hwnd: String) {
 pub fn update_available() -> Option<String> {
     crate::services::updates::available()
 }
+
+/// Alt+Tab : aperçu en direct de la fenêtre de l'appli sélectionnée.
+#[tauri::command]
+pub fn switcher_preview(app: AppHandle, slots: Vec<crate::modules::previews::Slot>) {
+    crate::modules::previews::set_in(&app, crate::modules::window_label("switcher"), slots);
+}
+
+/// Alt+Tab : croix ✕ (fermer la fenêtre de l'appli n° index) et clic sur une icône.
+#[tauri::command]
+pub fn switcher_close(index: usize) {
+    crate::modules::switcher::close_at(index);
+}
+
+#[tauri::command]
+pub fn switcher_pick(index: usize) {
+    crate::modules::switcher::pick_at(index);
+}

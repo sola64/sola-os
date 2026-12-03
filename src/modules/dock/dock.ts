@@ -1058,6 +1058,8 @@ async function main() {
   await on<boolean>("dock://fullscreen", (f) => {
     fullscreen = f;
     wrap.style.opacity = f ? "0" : "";
+    // Le verre ne peut pas capturer un jeu : on le cache aussi (sinon il reste figé, en blanc).
+    document.getElementById("glass-root")!.style.visibility = f ? "hidden" : "";
     glass.pause(f);
     if (f) onHover(false);
     layout();

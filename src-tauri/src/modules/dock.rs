@@ -300,6 +300,24 @@ fn tick(app: &AppHandle, tick: u32) {
             keep_taskbar_hidden();
         }
     }
+    // Menu Démarrer (touche Windows) ou recherche ouverts : le Dock sort (même en masquage
+    // automatique), comme la barre des tâches qu'il remplace ; il se recache à la fermeture.
+    if tick.is_multiple_of(4) {
+        let open_now = start_menu_open();
+        if START_OPEN.swap(open_now, Ordering::Relaxed) != open_now {
+            for win in &wins {
+                let label = win.label().to_string();
+                if st.fullscreen.lock().unwrap().contains(&label) {
+                    continue;
+                }
+                // Fermeture : on ne cache pas un Dock que la souris survole.
+                if !open_now && st.hovered.lock().unwrap().contains(&label) {
+                    continue;
+                }
+                let _ = app.emit_to(label.as_str(), HOVER_EVENT, open_now);
+            }
+        }
+    }
 
     for win in &wins {
         let label = win.label().to_string();
@@ -318,6 +336,9 @@ fn tick(app: &AppHandle, tick: u32) {
                 }
                 let _ = win.set_ignore_cursor_events(true);
                 let _ = app.emit_to(label.as_str(), FULLSCREEN_EVENT, full);
+                // Jeu ou vidéo en plein écran : la fenêtre du Dock est cachée pour de bon (sinon son
+                // verre, qui ne peut plus capturer le jeu, reste affiché en blanc par-dessus).
+                set_shown(win, !full);
             }
         }
         if tick.is_multiple_of(40) {
@@ -562,4 +583,41 @@ fn release_reserve(app: &AppHandle, win: &WebviewWindow) {
     }
     #[cfg(not(windows))]
     let _ = (app, win);
+}
+
+/// Montre / cache une fenêtre du Dock sans voler le focus (le jeu garde le clavier).
+fn set_shown(win: &WebviewWindow, on: bool) {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
+        if let Ok(h) = win.hwnd() {
+            unsafe {
+                let _ = ShowWindow(HWND(h.0 as _), if on { SW_SHOWNOACTIVATE } else { SW_HIDE });
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = if on { win.show() } else { win.hide() };
+}
+
+/// Menu Démarrer ou recherche Windows au premier plan ?
+static START_OPEN: AtomicBool = AtomicBool::new(false);
+
+fn start_menu_open() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        let Some(exe) = crate::services::windows::exe_of_pid(pid) else { return false };
+        let exe = exe.to_lowercase();
+        ["startmenuexperiencehost", "searchhost", "searchapp", "shellexperiencehost"].iter().any(|n| exe.contains(n))
+    }
+    #[cfg(not(windows))]
+    false
 }

@@ -19,7 +19,7 @@ pub const ID: &str = "switcher";
 pub const EVENT: &str = "switcher://state";
 
 const WIN_W: f64 = 1100.0;
-const WIN_H: f64 = 240.0;
+const WIN_H: f64 = 600.0; // rangée d'icônes + aperçu de la fenêtre au-dessus
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -31,6 +31,18 @@ enum Msg {
     Prev,
     Commit,
     Cancel,
+    /// Croix ✕ cliquée : fermer la fenêtre de l'appli n° i (comme l'Alt+Tab de Windows).
+    CloseAt(usize),
+    /// Clic sur une icône : basculer vers l'appli n° i.
+    PickAt(usize),
+}
+
+/// Appelés par le front (souris) pendant qu'Alt+Tab est affiché.
+pub fn close_at(i: usize) {
+    send(Msg::CloseAt(i));
+}
+pub fn pick_at(i: usize) {
+    send(Msg::PickAt(i));
 }
 
 #[derive(Serialize, Clone)]
@@ -164,6 +176,40 @@ fn worker(rx: std::sync::mpsc::Receiver<Msg>) {
                     emit(&apps, index, true);
                 }
             }
+            Msg::PickAt(i) => {
+                if !active || i >= apps.len() {
+                    continue;
+                }
+                index = i;
+                active = false;
+                visible = false;
+                emit(&apps, index, false);
+                show(app, false);
+                crate::services::windows::activate(&apps[index].hwnd);
+            }
+            Msg::CloseAt(i) => {
+                if !active {
+                    continue;
+                }
+                let Some(a) = apps.get(i).cloned() else { continue };
+                index = i;
+                crate::services::windows::close(&a.hwnd);
+                // On laisse l'appli se fermer (elle peut demander « Enregistrer ? »), puis on
+                // remet la liste à jour en gardant la sélection au même endroit.
+                std::thread::sleep(Duration::from_millis(350));
+                apps = list_apps();
+                if apps.is_empty() {
+                    active = false;
+                    visible = false;
+                    emit(&apps, 0, false);
+                    show(app, false);
+                    continue;
+                }
+                index = index.min(apps.len() - 1);
+                if visible {
+                    emit(&apps, index, true);
+                }
+            }
             Msg::Commit | Msg::Cancel => {
                 if !active {
                     continue;
@@ -190,9 +236,12 @@ fn show(app: &AppHandle, on: bool) {
         let app = super::screens::app();
         let Some(win) = app.get_webview_window(&label()) else { return };
         if !on {
+            let _ = win.set_ignore_cursor_events(true);
             let _ = win.hide();
             return;
         }
+        // Affichée : la souris peut cliquer une icône ou une croix ✕.
+        let _ = win.set_ignore_cursor_events(false);
         if let (Ok(c), Ok(mons)) = (win.cursor_position(), win.available_monitors()) {
             let mon = mons.into_iter().find(|m| {
                 let (p, s) = (m.position(), m.size());
@@ -250,8 +299,9 @@ mod hook {
             if !injected {
                 if vk == VK_TAB.0 && down && alt {
                     if !SWITCHING.load(Ordering::Relaxed) {
-                        // Devant un jeu / une vidéo en plein écran : on laisse Windows gérer.
-                        if super::super::hotcorners::fullscreen_app() {
+                        // Seulement devant un jeu en plein écran EXCLUSIF (rien ne peut s'afficher
+                        // par-dessus) : on laisse Windows gérer. Ailleurs, c'est toujours Sola.
+                        if super::super::hotcorners::exclusive_fullscreen() {
                             return CallNextHookEx(None, code, wp, lp);
                         }
                         SWITCHING.store(true, Ordering::Relaxed);

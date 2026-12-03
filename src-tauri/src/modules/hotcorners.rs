@@ -199,6 +199,18 @@ pub(crate) fn fullscreen_app() -> bool {
     false
 }
 
+/// Jeu en plein écran EXCLUSIF (Direct3D, vieux jeux) : là, aucune fenêtre ne peut s'afficher
+/// par-dessus. Les jeux en « plein écran fenêtré » (Roblox, la plupart des jeux récents) ne comptent pas.
+#[cfg(windows)]
+pub(crate) fn exclusive_fullscreen() -> bool {
+    use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
+    unsafe { SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) }
+}
+#[cfg(not(windows))]
+pub(crate) fn exclusive_fullscreen() -> bool {
+    false
+}
+
 /// Appuie puis relâche une combinaison (codes de touches virtuelles).
 fn press(keys: &[u8]) {
     #[cfg(windows)]

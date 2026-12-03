@@ -9,8 +9,13 @@ body {
   color: var(--sola-text);
 }
 body {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding-bottom: 20px;
+  box-sizing: border-box;
 }
 [hidden] {
   display: none !important;
@@ -103,4 +108,81 @@ body {
 .ph.gen {
   background: none;
   box-shadow: none;
+}
+
+/* Aperçu de la fenêtre sélectionnée : une carte sombre ; Windows y dessine la fenêtre en direct. */
+.preview {
+  flex: none;
+  width: 620px;
+  height: 340px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sola-surface) 70%, transparent);
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in srgb, var(--sola-text) 14%, transparent),
+    0 24px 60px -20px rgba(0, 0, 0, 0.7);
+}
+
+/* Rappel des touches, très discret, sous le nom. */
+.hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--sola-text-muted);
+}
+.hint kbd {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--sola-text) 12%, transparent);
+  font: inherit;
+}
+
+/* Croix ✕ : au survol d'une icône (et sur l'aperçu), comme l'Alt+Tab de Windows. */
+.x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sola-surface) 90%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--sola-text) 25%, transparent), 0 2px 6px rgba(0, 0, 0, 0.4);
+  color: var(--sola-text);
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity calc(120ms / var(--sola-speed)) ease, background calc(120ms / var(--sola-speed)) ease;
+}
+.app:hover .x,
+.preview:hover .x {
+  opacity: 1;
+}
+.x:hover {
+  background: #e81123;
+  color: #fff;
+}
+.preview {
+  position: relative;
+}
+.x.big {
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+.app {
+  cursor: default;
+}
+/* La croix de l'aperçu déborde du coin : Windows peint la fenêtre par-dessus la page. */
+.x.big {
+  top: -12px;
+  right: -12px;
 }
