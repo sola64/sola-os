@@ -46,7 +46,7 @@ mod win {
     use windows::core::PWSTR;
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetMenu, GetMenuItemCount, GetMenuItemInfoW, IsWindow, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, HMENU,
+        GetClassNameW, GetMenu, GetMenuItemCount, GetMenuItemInfoW, IsWindow, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, HMENU,
         MENUITEMINFOW, MFS_CHECKED, MFS_DISABLED, MFT_SEPARATOR, MIIM_FTYPE, MIIM_ID, MIIM_STATE, MIIM_STRING, MIIM_SUBMENU,
         SMTO_ABORTIFHUNG, WM_COMMAND, WM_INITMENUPOPUP,
     };
@@ -134,10 +134,39 @@ mod win {
                 }
             }
         }
-        match uia::titles(h) {
+        if !uia_allowed(h) {
+            return AppMenus::default();
+        }
+        // Une seule lecture par fenêtre : revenir sur une appli ne la réinterroge pas.
+        let key = h.0 as isize;
+        if let Some(m) = UIA_CACHE.lock().unwrap().get(&key) {
+            return m.clone();
+        }
+        let m = match uia::titles(h) {
             Some(t) if !t.is_empty() => AppMenus { kind: "uia".into(), titles: t },
             _ => AppMenus::default(),
+        };
+        let mut c = UIA_CACHE.lock().unwrap();
+        if c.len() > 200 {
+            c.clear();
         }
+        c.insert(key, m.clone());
+        m
+    }
+
+    static UIA_CACHE: std::sync::Mutex<std::collections::BTreeMap<isize, AppMenus>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+    /// Lecture par l'accessibilité de Windows : jamais pour Chrome, Brave, Edge, Discord, VS Code…
+    /// (Chromium active alors son mode accessibilité, qui les ralentit durablement), ni Firefox, ni
+    /// un jeu ou une vidéo en plein écran. Ces applis n'ont de toute façon pas de barre de menus.
+    fn uia_allowed(h: HWND) -> bool {
+        let mut buf = [0u16; 128];
+        let n = unsafe { GetClassNameW(h, &mut buf) }.max(0) as usize;
+        let class = String::from_utf16_lossy(&buf[..n]);
+        if class.starts_with("Chrome_WidgetWin") || class.starts_with("MozillaWindowClass") || class == "CEF-OSC-WIDGET" {
+            return false;
+        }
+        !crate::modules::hotcorners::fullscreen_app()
     }
 
     pub fn submenu(h: &str, index: u32) -> Vec<MenuEntry> {

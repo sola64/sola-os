@@ -17,7 +17,10 @@ use tauri::{AppHandle, Manager, Monitor};
 /// - --process-per-site : toutes les fenêtres de Sola (même site) partagent UN processus d'affichage
 ///   au lieu d'un par fenêtre (≈ 10) : beaucoup moins de mémoire. (--renderer-process-limit est
 ///   ignoré par WebView2.) Pour revenir en arrière : retirer ce drapeau.
-pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --process-per-site";
+/// - CalculateNativeWinOcclusion coupé + --disable-backgrounding-occluded-windows : WebView2 « gèle »
+///   une fenêtre qu'il croit couverte (jeu en plein écran…) et se trompe parfois pour nos fenêtres
+///   transparentes toujours au premier plan : l'Island restait figée sur un écran.
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --process-per-site --disable-backgrounding-occluded-windows";
 
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 /// Handle de l'application, créé UNE fois sur le thread principal. Les threads de fond l'empruntent

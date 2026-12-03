@@ -271,7 +271,9 @@ fn battery_loop(app: AppHandle) {
         }
         first = false;
         publish(&app, |s| s.batteries = found);
-        std::thread::sleep(Duration::from_secs(10));
+        // Toutes les 30 s : lire la batterie interroge l'appareil (des lectures trop fréquentes peuvent
+        // provoquer de petites coupures sur un casque ou une souris Bluetooth).
+        std::thread::sleep(Duration::from_secs(30));
     }
 }
 
