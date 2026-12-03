@@ -1,0 +1,87 @@
+/* Mission Control : bureau assombri et flouté ; les aperçus (dessinés par Windows) par-dessus. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  background: transparent;
+  font-family: var(--sola-font);
+  color: #fff;
+}
+.bg {
+  position: fixed;
+  inset: -60px;
+  background: rgba(16, 16, 22, 0.55) var(--wp, none) center / cover no-repeat;
+  filter: blur(34px) brightness(0.55) saturate(1.3);
+  opacity: 0;
+  transition: opacity calc(260ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.nowp .bg {
+  background: rgba(10, 10, 14, 0.75);
+  filter: none;
+}
+.open .bg {
+  opacity: 1;
+}
+
+/* Zone cliquable de chaque aperçu, son contour au survol et son nom dessous. */
+.tile {
+  position: fixed;
+  border-radius: 8px;
+}
+.tile::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px var(--sola-accent);
+  opacity: 0;
+  transition: opacity calc(120ms / var(--sola-speed)) ease;
+}
+.ready .tile:hover::before {
+  opacity: 1;
+}
+.label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px 3px 4px;
+  border-radius: 999px;
+  background: rgba(30, 30, 34, 0.82);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  font-size: 12.5px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity calc(160ms / var(--sola-speed)) ease;
+}
+.ready .tile .label {
+  opacity: 1;
+}
+.label img {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.empty {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+[hidden] {
+  display: none !important;
+}

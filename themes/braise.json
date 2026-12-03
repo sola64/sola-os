@@ -1,0 +1,40 @@
+{
+  "id": "braise",
+  "name": "Rubis",
+  "author": "Sola OS",
+  "description": "Rouge sombre, animations souples.",
+  "colors": {
+    "window": "rgba(24, 10, 12, 0.62)",
+    "surface": "rgba(20, 8, 10, 0.94)",
+    "surfaceRaised": "rgba(255, 120, 100, 0.06)",
+    "surfaceHover": "rgba(255, 120, 100, 0.11)",
+    "border": "rgba(255, 140, 120, 0.12)",
+    "text": "#fff1ec",
+    "textMuted": "rgba(255, 241, 236, 0.55)",
+    "accent": "#ff4d5e",
+    "accent2": "#ffb347",
+    "danger": "#ff3b30",
+    "shadow": "rgba(20, 0, 0, 0.6)"
+  },
+  "blur": {
+    "material": "acrylic",
+    "amount": 24
+  },
+  "radius": {
+    "small": 12,
+    "medium": 18,
+    "large": 28,
+    "island": 24
+  },
+  "animation": {
+    "speed": 1,
+    "stiffness": 340,
+    "damping": 24
+  },
+  "font": {
+    "family": "\"Segoe UI Variable Display\", \"Segoe UI\", system-ui, sans-serif",
+    "mono": "\"Cascadia Mono\", \"Consolas\", monospace",
+    "weight": 400,
+    "size": 13
+  }
+}

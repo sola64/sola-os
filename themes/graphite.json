@@ -1,0 +1,40 @@
+{
+  "id": "graphite",
+  "name": "Graphite",
+  "author": "Sola OS",
+  "description": "Gris neutre, animations rapides.",
+  "colors": {
+    "window": "rgba(22, 22, 24, 0.72)",
+    "surface": "rgba(8, 8, 9, 0.96)",
+    "surfaceRaised": "rgba(255, 255, 255, 0.045)",
+    "surfaceHover": "rgba(255, 255, 255, 0.085)",
+    "border": "rgba(255, 255, 255, 0.07)",
+    "text": "#fafafa",
+    "textMuted": "rgba(250, 250, 250, 0.5)",
+    "accent": "#e8e8e8",
+    "accent2": "#9a9a9a",
+    "danger": "#ff5f57",
+    "shadow": "rgba(0, 0, 0, 0.6)"
+  },
+  "blur": {
+    "material": "mica",
+    "amount": 0
+  },
+  "radius": {
+    "small": 6,
+    "medium": 10,
+    "large": 16,
+    "island": 18
+  },
+  "animation": {
+    "speed": 1.25,
+    "stiffness": 520,
+    "damping": 38
+  },
+  "font": {
+    "family": "\"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif",
+    "mono": "\"Cascadia Mono\", \"Consolas\", monospace",
+    "weight": 400,
+    "size": 13
+  }
+}

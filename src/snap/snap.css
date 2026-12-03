@@ -1,0 +1,99 @@
+/* Menu « Déplacer et redimensionner » façon macOS Sequoia. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--sola-font);
+  color: var(--sola-text);
+  font-size: 13px;
+}
+.menu {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sola-surface) 96%, transparent);
+  box-shadow:
+    inset 0 0 0 0.5px var(--sola-border),
+    0 12px 30px -10px rgba(0, 0, 0, 0.55);
+  animation: in calc(140ms / var(--sola-speed)) var(--sola-ease-out);
+}
+@keyframes in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+.head {
+  padding: 2px 6px 6px;
+  font-size: 11.5px;
+  color: var(--sola-text-muted);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.grid button {
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+}
+.grid button:hover,
+.row:hover {
+  background: var(--sola-accent);
+  color: #fff;
+}
+.sep {
+  height: 0.5px;
+  margin: 6px 6px;
+  background: var(--sola-border);
+}
+.row {
+  width: 100%;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+/* Mini-schémas : un écran (contour) et la zone occupée (pleine). */
+.m {
+  position: relative;
+  width: 26px;
+  height: 18px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.2px currentColor;
+  opacity: 0.9;
+}
+.row .m {
+  width: 20px;
+  height: 14px;
+}
+.m::after {
+  content: "";
+  position: absolute;
+  border-radius: 1.5px;
+  background: currentColor;
+}
+.m.left::after { inset: 3px 50% 3px 3px; }
+.m.right::after { inset: 3px 3px 3px 50%; }
+.m.top::after { inset: 3px 3px 50% 3px; }
+.m.bottom::after { inset: 50% 3px 3px 3px; }
+.m.fill::after { inset: 3px; }
+.m.center::after { inset: 4px 6px; }
+
+.menu { border-radius: var(--r-menu); }
+.grid button, .row { border-radius: 4px; }

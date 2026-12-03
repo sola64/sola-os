@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sola Launcher</title>
+    <script type="module" src="./launcher.ts"></script>
+  </head>
+  <body>
+    <!-- Liquid Glass : arrière-plan capturé + coque de verre, sous le panneau -->
+    <div class="glass-root" id="glass-root" hidden>
+      <canvas class="glass-bg" id="glass-bg"></canvas>
+      <div class="glass-shell" id="glass-shell"></div>
+    </div>
+
+    <div class="panel" id="panel">
+      <div class="bar">
+        <svg data-icon="search" class="mag"></svg>
+        <input id="q" type="text" placeholder="Rechercher" spellcheck="false" autocomplete="off" />
+      </div>
+      <div class="results" id="results"></div>
+    </div>
+  </body>
+</html>

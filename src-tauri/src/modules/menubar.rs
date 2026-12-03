@@ -1,0 +1,410 @@
+//! Barre des menus façon macOS, en haut de chaque écran.
+//!
+//! - Fenêtre transparente sur toute la largeur (place sous la barre pour les menus déroulants et
+//!   le Centre de contrôle). Elle laisse passer les clics partout sauf sur les zones envoyées par
+//!   le front (la barre + le menu ouvert).
+//! - Place réservée en haut (comme le Dock en bas) : les fenêtres agrandies commencent sous la barre.
+//! - Suit l'appli au premier plan (son nom en gras, à gauche) ; s'efface devant le plein écran.
+//! - L'Island reste toujours au-dessus de la barre (comme l'encoche sur Mac).
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use super::island::HitRect;
+use crate::config;
+
+pub const ID: &str = "menubar";
+pub const ACTIVE_EVENT: &str = "menubar://active";
+
+/// Hauteur de la barre (px logiques). La fenêtre n'a que cette hauteur au repos ; le front
+/// l'agrandit le temps qu'un menu ou le Centre de contrôle est ouvert (moins de mémoire graphique).
+pub const BAR_H: f64 = 28.0;
+
+#[derive(Serialize, Clone, Default, PartialEq, Debug)]
+pub struct ActiveApp {
+    pub name: String,
+    pub exe: String,
+    pub hwnd: String,
+}
+
+#[derive(Default)]
+pub struct MenubarState {
+    rects: Mutex<HashMap<String, Vec<HitRect>>>,
+    hovered: Mutex<HashSet<String>>,
+    fullscreen: Mutex<HashSet<String>>,
+    appbars: Mutex<HashSet<String>>,
+    /// Hauteur voulue par fenêtre (px logiques) : BAR_H, ou plus pendant qu'un menu est ouvert.
+    heights: Mutex<HashMap<String, f64>>,
+    active: Mutex<ActiveApp>,
+    tracker_started: AtomicBool,
+}
+
+pub fn default_options() -> Value {
+    json!({
+        "allScreens": true,
+        "reserveSpace": true,
+        "opacity": 0.55,
+        "showDate": true,
+        "showSeconds": false,
+        "showBatteryPercent": true
+    })
+}
+
+fn base() -> String {
+    super::window_label(ID)
+}
+
+fn opt(app: &AppHandle) -> Value {
+    config::get(app).modules.get(ID).map(|m| m.options.clone()).unwrap_or_else(default_options)
+}
+
+fn monitor_of(app: &AppHandle, label: &str) -> Option<tauri::Monitor> {
+    let i = super::screens::index_of(&base(), label)?;
+    super::screens::monitors(app).into_iter().nth(i)
+}
+
+pub fn open(app: &AppHandle) -> tauri::Result<()> {
+    crate::services::status::set_wanted(true);
+    let mons = super::screens::monitors(app);
+    let count = if opt(app)["allScreens"].as_bool().unwrap_or(true) { mons.len().max(1) } else { 1 };
+    config::log(&format!("barre des menus : {} écran(s) vu(s), {count} fenêtre(s) voulue(s)", mons.len()));
+    for (i, mon) in mons.iter().enumerate().take(count) {
+        let label = super::screens::label_for(&base(), i);
+        match app.get_webview_window(&label) {
+            Some(win) => {
+                place(app, &win, mon);
+                win.show()?;
+            }
+            None => {
+                if let Err(e) = create(app, &label, mon) {
+                    config::log(&format!("barre des menus : fenêtre {label} impossible : {e}"));
+                }
+            }
+        }
+    }
+    for win in super::screens::windows(app, &base()) {
+        if super::screens::index_of(&base(), win.label()).is_some_and(|i| i >= count) {
+            release_reserve(app, &win);
+            forget(app, win.label());
+            let _ = win.destroy();
+        }
+    }
+    raise_island(app);
+    start_tracker(app);
+    Ok(())
+}
+
+fn create(app: &AppHandle, label: &str, mon: &tauri::Monitor) -> tauri::Result<()> {
+    let win = WebviewWindowBuilder::new(app, label, WebviewUrl::App("modules/menubar/index.html".into()))
+        .additional_browser_args(crate::modules::screens::BROWSER_ARGS)
+        .title("Sola Barre des menus")
+        .inner_size(800.0, BAR_H)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build()?;
+    // Cliquer sur la barre la passe au premier plan : on remet l'Island par-dessus.
+    let handle = app.clone();
+    win.on_window_event(move |e| {
+        if let tauri::WindowEvent::Focused(true) = e {
+            raise_island(&handle);
+        }
+    });
+    win.set_ignore_cursor_events(true)?;
+    forget(app, label);
+    win.show()?;
+    place(app, &win, mon);
+    raise_island(app);
+    Ok(())
+}
+
+/// Position en haut de l'écran + place réservée (Windows décale la fenêtre après la réservation :
+/// on la remet donc en haut ensuite).
+fn place(app: &AppHandle, win: &WebviewWindow, mon: &tauri::Monitor) {
+    position(app, win, mon);
+    apply_reserve(app, win, mon);
+    position(app, win, mon);
+    super::island::reposition(app);
+}
+
+fn position(app: &AppHandle, win: &WebviewWindow, mon: &tauri::Monitor) {
+    let scale = mon.scale_factor();
+    let h = app.state::<MenubarState>().heights.lock().unwrap().get(win.label()).copied().unwrap_or(BAR_H);
+    let _ = win.set_size(PhysicalSize::new(mon.size().width, (h * scale).round() as u32));
+    let _ = win.set_position(PhysicalPosition::new(mon.position().x, mon.position().y));
+    super::screens::remember(win);
+}
+
+fn forget(app: &AppHandle, label: &str) {
+    let st = app.state::<MenubarState>();
+    st.rects.lock().unwrap().remove(label);
+    st.hovered.lock().unwrap().remove(label);
+    st.fullscreen.lock().unwrap().remove(label);
+    st.heights.lock().unwrap().remove(label);
+}
+
+pub fn close(app: &AppHandle, _id: &str) {
+    crate::services::status::set_wanted(false);
+    for win in super::screens::windows(app, &base()) {
+        release_reserve(app, &win);
+        forget(app, win.label());
+        let _ = win.destroy();
+    }
+}
+
+/// À la fermeture de Sola OS : on rend la place réservée.
+pub fn cleanup(app: &AppHandle) {
+    for win in super::screens::windows(app, &base()) {
+        release_reserve(app, &win);
+    }
+}
+
+pub fn on_options(app: &AppHandle) {
+    let _ = open(app);
+    for win in super::screens::windows(app, &base()) {
+        if let Some(mon) = monitor_of(app, win.label()) {
+            place(app, &win, &mon);
+        }
+    }
+}
+
+/// Le front agrandit la fenêtre le temps d'un menu, puis la ramène à la hauteur de la barre.
+/// La barre des menus est-elle ouverte (au moins une fenêtre) ?
+pub fn is_open(app: &AppHandle) -> bool {
+    !super::screens::windows(app, &base()).is_empty()
+}
+
+pub fn set_height(app: &AppHandle, label: &str, height: f64) {
+    let h = height.clamp(BAR_H, 2400.0);
+    app.state::<MenubarState>().heights.lock().unwrap().insert(label.to_string(), h);
+    if let (Some(win), Some(mon)) = (app.get_webview_window(label), monitor_of(app, label)) {
+        position(app, &win, &mon);
+    }
+}
+
+pub fn set_rects(app: &AppHandle, label: &str, rects: Vec<HitRect>) {
+    app.state::<MenubarState>().rects.lock().unwrap().insert(label.to_string(), rects);
+}
+
+pub fn active(app: &AppHandle) -> ActiveApp {
+    app.state::<MenubarState>().active.lock().unwrap().clone()
+}
+
+/// L'Island (toujours au premier plan, elle aussi) repasse au-dessus de la barre.
+fn raise_island(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+        for win in super::screens::windows(app, &super::window_label("island")) {
+            if let Ok(h) = win.hwnd() {
+                unsafe {
+                    let _ = SetWindowPos(HWND(h.0 as _), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+fn start_tracker(app: &AppHandle) {
+    if app.state::<MenubarState>().tracker_started.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    super::screens::heartbeat(app, Duration::from_millis(40), tick);
+}
+
+/// Sur le thread de l'interface : survol des zones, plein écran, appli au premier plan.
+fn tick(app: &AppHandle, n: u32) {
+    let wins = super::screens::windows(app, &base());
+    if wins.is_empty() {
+        return;
+    }
+    let st = app.state::<MenubarState>();
+    for win in &wins {
+        let label = win.label().to_string();
+        // Plein écran (toutes les ~200 ms) : la barre s'efface.
+        if n.is_multiple_of(5) {
+            let fs = super::island::fullscreen_on(win);
+            let was = st.fullscreen.lock().unwrap().contains(&label);
+            if fs != was {
+                if fs {
+                    st.fullscreen.lock().unwrap().insert(label.clone());
+                    let _ = win.hide();
+                } else {
+                    st.fullscreen.lock().unwrap().remove(&label);
+                    let _ = win.show();
+                    raise_island(app);
+                }
+            }
+        }
+        if n.is_multiple_of(75) {
+            if let Some(mon) = monitor_of(app, &label) {
+                keep_in_place(app, win, &mon);
+            }
+            super::island::reposition(app);
+        }
+        let (Ok(cursor), Ok(pos), Ok(scale)) = (win.cursor_position(), win.outer_position(), win.scale_factor()) else { continue };
+        let (lx, ly) = ((cursor.x - pos.x as f64) / scale, (cursor.y - pos.y as f64) / scale);
+        let inside = st
+            .rects
+            .lock()
+            .unwrap()
+            .get(&label)
+            .is_some_and(|rs| rs.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h));
+        let was = st.hovered.lock().unwrap().contains(&label);
+        if inside != was {
+            if inside {
+                st.hovered.lock().unwrap().insert(label.clone());
+            } else {
+                st.hovered.lock().unwrap().remove(&label);
+            }
+            let _ = win.set_ignore_cursor_events(!inside);
+        }
+    }
+    if n.is_multiple_of(4) {
+        track_foreground(app);
+    }
+}
+
+/// Windows a pu déplacer la barre (changement de résolution, barre des tâches…) : on la remet.
+fn keep_in_place(app: &AppHandle, win: &WebviewWindow, mon: &tauri::Monitor) {
+    let Ok(p) = win.outer_position() else { return };
+    let Ok(s) = win.outer_size() else { return };
+    if p.x != mon.position().x || p.y != mon.position().y || s.width != mon.size().width {
+        place(app, win, mon);
+    }
+}
+
+fn track_foreground(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId};
+        let fg = unsafe { GetForegroundWindow() };
+        if fg.0.is_null() {
+            return;
+        }
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(fg, Some(&mut pid)) };
+        if pid == std::process::id() {
+            return; // nos fenêtres : on garde l'appli d'avant (comme sur Mac)
+        }
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetClassNameW(fg, &mut buf) } as usize;
+        let class = String::from_utf16_lossy(&buf[..n]);
+        let next = if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            ActiveApp { name: "Bureau".into(), exe: String::new(), hwnd: String::new() }
+        } else {
+            let exe = crate::services::windows::exe_of_pid(pid).unwrap_or_default();
+            let name = if exe.is_empty() { "Application".into() } else { crate::services::windows::app_name(app, &exe) };
+            ActiveApp { name, exe, hwnd: (fg.0 as isize).to_string() }
+        };
+        let st = app.state::<MenubarState>();
+        let mut cur = st.active.lock().unwrap();
+        if *cur != next {
+            *cur = next.clone();
+            drop(cur);
+            super::screens::emit_to_module(app, &base(), ACTIVE_EVENT, next);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+// ---------------------------------------------------------------- place réservée (barre d'application)
+
+fn apply_reserve(app: &AppHandle, win: &WebviewWindow, mon: &tauri::Monitor) {
+    let want = opt(app)["reserveSpace"].as_bool().unwrap_or(true);
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{HWND, RECT};
+        use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_SETPOS, APPBARDATA};
+        let st = app.state::<MenubarState>();
+        let label = win.label().to_string();
+        let Ok(h) = win.hwnd() else { return };
+        let hwnd = HWND(h.0 as _);
+        if !want {
+            if st.appbars.lock().unwrap().remove(&label) {
+                release(hwnd);
+            }
+            return;
+        }
+        let height = (BAR_H * mon.scale_factor()).round() as i32;
+        let first = st.appbars.lock().unwrap().insert(label);
+        let mut d = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
+        let (left, top) = (mon.position().x, mon.position().y);
+        unsafe {
+            if first {
+                SHAppBarMessage(ABM_NEW, &mut d);
+            }
+            d.uEdge = ABE_TOP;
+            d.rc = RECT { left, right: left + mon.size().width as i32, top, bottom: top + height };
+            SHAppBarMessage(ABM_QUERYPOS, &mut d);
+            d.rc.bottom = d.rc.top + height;
+            SHAppBarMessage(ABM_SETPOS, &mut d);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (win, want, mon);
+}
+
+#[cfg(windows)]
+fn release(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_REMOVE, APPBARDATA};
+    let mut d = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
+    unsafe {
+        SHAppBarMessage(ABM_REMOVE, &mut d);
+    }
+}
+
+fn release_reserve(app: &AppHandle, win: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        if app.state::<MenubarState>().appbars.lock().unwrap().remove(win.label()) {
+            if let Ok(h) = win.hwnd() {
+                release(windows::Win32::Foundation::HWND(h.0 as _));
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, win);
+}
+
+/// Actions du menu de l'appli active : masquer, fermer la fenêtre, quitter, afficher le fichier.
+pub fn app_action(app: &AppHandle, action: &str) -> Result<(), String> {
+    let a = active(app);
+    match action {
+        "hide" => crate::services::windows::minimize(&a.hwnd),
+        "close" => crate::services::windows::close(&a.hwnd),
+        "quit" => {
+            if a.exe.is_empty() {
+                return Err("pas d'appli à quitter".into());
+            }
+            for w in crate::services::windows::enumerate() {
+                if w.exe.eq_ignore_ascii_case(&a.exe) {
+                    crate::services::windows::close(&w.hwnd);
+                }
+            }
+        }
+        "reveal" => {
+            if !a.exe.is_empty() {
+                std::process::Command::new("explorer").arg(format!("/select,{}", a.exe)).spawn().map_err(|e| e.to_string())?;
+            }
+        }
+        _ => return Err(format!("action inconnue : {action}")),
+    }
+    Ok(())
+}

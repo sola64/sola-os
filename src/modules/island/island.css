@@ -1,0 +1,1599 @@
+/* Island — taille/rayon pilotés par les ressorts (island.ts), couleurs/polices par le thème.
+   Variables pilotées en JS :
+     --p  : 0 compacte → 1 agrandie (brut, pour les transformations)
+     --pc : idem, borné 0..1 (pour les opacités)
+     --q  : 0 horloge → 1 activité (borné)                                                    */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: var(--offset-y, 8px);
+  pointer-events: none;
+}
+
+.island {
+  --p: 0;
+  --pc: 0;
+  --q: 0;
+  --act: var(--sola-accent);
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sola-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--sola-border),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    0 calc(6px + var(--p) * 12px) calc(18px + var(--p) * 26px) -6px var(--sola-shadow);
+  overflow: hidden;
+  pointer-events: auto;
+  contain: layout paint;
+  color: var(--sola-text);
+  font-weight: var(--sola-weight);
+  transform: translateZ(0);
+}
+
+/* Alerte : halo coloré qui respire. */
+.island.alerting::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--act);
+  animation: alert-glow calc(1.4s / var(--sola-speed)) ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes alert-glow {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+.layer {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  align-items: center;
+}
+
+/* ---------- compacte ---------- */
+.compact {
+  top: 0;
+  bottom: 0;
+  white-space: nowrap;
+  transform: translateX(-50%) scale(calc(1 - var(--p) * 0.25));
+}
+
+.clock-layer {
+  gap: 8px;
+  opacity: calc((1 - var(--pc) * 3) * (1 - var(--q)));
+  filter: blur(calc(var(--q) * 4px));
+}
+
+.pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sola-accent);
+  animation: breathe calc(3.2s / var(--sola-speed)) ease-in-out infinite;
+}
+@keyframes breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.82); }
+}
+
+.c-time {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tick {
+  animation: tick var(--sola-dur-slow) var(--sola-ease-out);
+}
+@keyframes tick {
+  from { opacity: 0.2; transform: translateY(5px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* ---------- activité ---------- */
+.act-layer {
+  width: max-content;
+  gap: 10px;
+  padding: 0 14px 0 8px;
+  opacity: calc((1 - var(--pc) * 3) * var(--q));
+  filter: blur(calc((1 - var(--q)) * 4px));
+}
+
+.a-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--act) 22%, transparent);
+}
+.a-icon svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--act);
+  color: var(--act);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.a-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 300px;
+}
+.a-title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.a-sub {
+  display: none;
+  font-size: 12px;
+  color: var(--sola-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.a-trail {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--act);
+}
+.a-trail:empty {
+  display: none;
+}
+.a-trail .bar {
+  display: block;
+  width: 64px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--sola-surface-hover);
+  overflow: hidden;
+}
+.a-trail .bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--act);
+  transform-origin: left;
+  transition: transform var(--sola-dur) var(--sola-ease-out);
+}
+
+/* Bannière (notification, alerte) : deux lignes, grande icône. */
+.act-layer.banner {
+  gap: 12px;
+  padding: 0 18px 0 12px;
+}
+.act-layer.banner .a-icon {
+  width: 38px;
+  height: 38px;
+}
+.act-layer.banner .a-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.act-layer.banner .a-sub {
+  display: block;
+}
+.act-layer.banner .a-title {
+  font-size: 13.5px;
+}
+
+.swap {
+  animation: swap var(--sola-dur-slow) var(--sola-ease-out);
+}
+@keyframes swap {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); filter: blur(3px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* ---------- agrandie ---------- */
+.expanded {
+  top: 0;
+  bottom: 0;
+  width: 372px;
+  flex-direction: column;
+  align-items: stretch;
+  transform: translateX(-50%) translateY(calc((1 - var(--p)) * -10px)) scale(calc(0.92 + var(--p) * 0.08));
+  opacity: calc(var(--pc) * 1.6 - 0.6);
+  filter: blur(calc((1 - var(--pc)) * 6px));
+}
+
+.pages {
+  position: relative;
+  flex: 1;
+}
+
+.page {
+  position: absolute;
+  inset: 0 0 auto 0;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity var(--sola-dur) var(--sola-ease-out),
+    transform var(--sola-dur-slow) var(--sola-ease-out);
+}
+.page.show {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* Aujourd'hui */
+.page[data-tab="today"] {
+  height: 96px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px 0 18px;
+}
+
+.sun {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  flex: none;
+}
+.sun svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.sun circle {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.sun .track {
+  stroke: var(--sola-surface-hover);
+}
+.sun .progress {
+  stroke: var(--sola-accent);
+  stroke-dasharray: 157.08;
+  stroke-dashoffset: 157.08;
+  transition: stroke-dashoffset var(--sola-dur-slow) var(--sola-ease-out);
+}
+.sun .core {
+  position: absolute;
+  inset: 19px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--sola-accent-2), var(--sola-accent));
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.big {
+  display: flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.big .hm {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.8px;
+}
+.big .sec {
+  font-size: 15px;
+  font-weight: 600;
+  margin-left: 4px;
+  color: var(--sola-accent);
+}
+.big .ampm {
+  font-size: 12px;
+  margin-left: 6px;
+  color: var(--sola-text-muted);
+}
+.date {
+  font-size: 13px;
+  color: var(--sola-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.date::first-letter {
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 14px;
+  border-left: 1px solid var(--sola-border);
+}
+.meta div {
+  display: flex;
+  flex-direction: column;
+}
+.meta .k {
+  font-size: 10px;
+  color: var(--sola-text-muted);
+}
+.meta .v {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Activité récente */
+.feed-page {
+  height: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 0 16px;
+}
+.feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 4px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: var(--sola-text-muted);
+}
+.feed-clear {
+  font-size: 11px;
+  color: var(--sola-text-muted);
+  padding: 2px 8px;
+  border-radius: 8px;
+  transition: background var(--sola-dur-fast) ease, color var(--sola-dur-fast) ease;
+}
+.feed-clear:hover {
+  background: var(--sola-surface-hover);
+  color: var(--sola-text);
+}
+.feed {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.feed::-webkit-scrollbar {
+  width: 6px;
+}
+.feed::-webkit-scrollbar-thumb {
+  background: var(--sola-surface-hover);
+  border-radius: 6px;
+}
+.feed-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px;
+  border-radius: var(--sola-r-s);
+  animation: swap var(--sola-dur-slow) var(--sola-ease-out);
+}
+.feed-item + .feed-item {
+  margin-top: 2px;
+}
+.feed-item:hover {
+  background: var(--sola-surface-raised);
+}
+.feed-item .a-icon {
+  width: 28px;
+  height: 28px;
+}
+.feed-item .ft {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.feed-item .ft b {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.feed-item .ft span {
+  font-size: 11.5px;
+  color: var(--sola-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.feed-item time {
+  flex: none;
+  font-size: 11px;
+  color: var(--sola-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.feed-empty {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  color: var(--sola-text-muted);
+}
+
+/* Barre d'onglets, collée en bas de l'Island (suit le ressort de hauteur). */
+.tabbar {
+  position: relative;
+  flex: none;
+  align-self: center;
+  display: flex;
+  gap: 2px;
+  margin: 0 0 9px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--sola-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+}
+.tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--sola-text-muted);
+  transition: color var(--sola-dur) var(--sola-ease-out);
+}
+.tab:hover,
+.tab.active {
+  color: var(--sola-text);
+}
+.tab svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab.active svg {
+  stroke: var(--sola-accent);
+  color: var(--sola-accent);
+}
+.tab-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  background: var(--sola-accent);
+  color: #111;
+}
+.tab-count:empty {
+  display: none;
+}
+.tab-ind {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--sola-surface-hover);
+  transition:
+    transform var(--sola-dur-slow) var(--sola-ease-spring),
+    width var(--sola-dur-slow) var(--sola-ease-spring);
+}
+
+/* Onglets : libellé visible seulement sur l'onglet actif (4 onglets dans 372 px). */
+.tab > span {
+  display: none;
+}
+.tab.active > span {
+  display: inline;
+}
+
+/* ---------- pochette dans la pilule ---------- */
+.a-icon.art {
+  background: none;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.act-layer.banner .a-icon.art {
+  border-radius: 10px;
+}
+.a-icon.art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.act-layer.music {
+  gap: 9px;
+  padding: 0 16px 0 6px;
+}
+.act-layer.music .a-icon {
+  width: 24px;
+  height: 24px;
+}
+.act-layer.music .a-text {
+  max-width: 300px;
+}
+.act-layer.music .a-title {
+  white-space: nowrap;
+}
+.a-artist {
+  font-weight: 500;
+  color: var(--sola-text-muted);
+}
+.act-layer.music .a-trail {
+  margin-left: 6px;
+}
+
+/* Égaliseur décoratif (musique en lecture). */
+.eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.eq i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--act);
+  transform-origin: bottom;
+  animation: eq calc(0.9s / var(--sola-speed)) ease-in-out infinite;
+}
+.eq i:nth-child(2) {
+  animation-delay: -0.3s;
+  animation-duration: calc(0.75s / var(--sola-speed));
+}
+.eq i:nth-child(3) {
+  animation-delay: -0.55s;
+  animation-duration: calc(1.05s / var(--sola-speed));
+}
+.eq i:nth-child(4) {
+  animation-delay: -0.15s;
+}
+.eq i:nth-child(5) {
+  animation-delay: -0.4s;
+  animation-duration: calc(0.82s / var(--sola-speed));
+}
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+/* ---------- onglet Musique ---------- */
+.music-page {
+  --m-accent: var(--sola-accent);
+  height: 112px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+}
+.m-art {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--m-accent) 60%, transparent), transparent 70%),
+    var(--sola-surface-hover);
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 8px 22px -10px var(--m-accent);
+  transition: box-shadow var(--sola-dur-slow) var(--sola-ease-out);
+}
+.m-main {
+  flex: 1;
+  min-width: 0;
+}
+.m-title {
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-artist {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sola-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-progress {
+  position: relative;
+  height: 5px;
+  margin-top: 12px;
+  border-radius: 3px;
+  background: var(--sola-surface-hover);
+  overflow: hidden;
+  cursor: pointer;
+  transition: height var(--sola-dur-fast) ease;
+}
+.m-progress:hover {
+  height: 7px;
+}
+.m-progress.no-seek {
+  cursor: default;
+}
+.m-progress i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--m-accent);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 1s linear;
+}
+.m-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: var(--sola-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.m-controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.m-controls {
+  flex-direction: row;
+}
+.m-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition:
+    background var(--sola-dur-fast) ease,
+    transform var(--sola-dur) var(--sola-ease-spring);
+}
+.m-btn:hover {
+  background: var(--sola-surface-hover);
+}
+.m-btn:active {
+  transform: scale(0.86);
+}
+.m-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: var(--sola-text);
+  stroke: var(--sola-text);
+  color: var(--sola-text);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.m-btn.big {
+  width: 38px;
+  height: 38px;
+  background: var(--sola-text);
+}
+.m-btn.big svg {
+  width: 16px;
+  height: 16px;
+  fill: var(--sola-surface);
+  stroke: var(--sola-surface);
+  color: var(--sola-surface);
+}
+.m-btn.big:hover {
+  background: var(--sola-text);
+  transform: scale(1.06);
+}
+.music-page.empty .m-controls,
+.music-page.empty .m-progress,
+.music-page.empty .m-times {
+  visibility: hidden;
+}
+
+/* ---------- onglet Minuteur ---------- */
+.timer-page {
+  height: 136px;
+  padding: 12px 18px 0;
+  display: flex;
+  flex-direction: column;
+}
+.t-running,
+.t-idle {
+  flex: 1;
+}
+.t-running {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.t-left {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.t-label {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--sola-text-muted);
+}
+.t-bar {
+  width: 100%;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 2px;
+  background: var(--sola-surface-hover);
+  overflow: hidden;
+}
+.t-bar i {
+  display: block;
+  height: 100%;
+  background: var(--sola-accent);
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+.t-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+.t-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.chip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--sola-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+  transition:
+    background var(--sola-dur-fast) ease,
+    transform var(--sola-dur) var(--sola-ease-spring);
+}
+.chip:hover {
+  background: var(--sola-surface-hover);
+}
+.chip:active {
+  transform: scale(0.93);
+}
+.chip.danger {
+  color: var(--sola-danger);
+}
+.t-next {
+  padding: 6px 0 0;
+  font-size: 11px;
+  color: var(--sola-text-muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Aujourd'hui : horloge + météo / agenda ---------- */
+.page[data-tab="today"] {
+  height: 172px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+.today-top {
+  height: 96px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px 0 18px;
+}
+.today-bottom {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+.wx,
+.agenda {
+  border-radius: var(--sola-r-m);
+  background: var(--sola-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+  padding: 8px 10px;
+  min-width: 0;
+}
+.wx {
+  flex: none;
+  width: 132px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wx svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: var(--sola-accent);
+  color: var(--sola-accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wx .t {
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1;
+}
+.wx .d {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--sola-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agenda {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.ev {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+.ev time {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--sola-accent);
+}
+.ev span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  font-size: 11px;
+  color: var(--sola-text-muted);
+}
+
+/* ---------- presse-papiers ---------- */
+.clip-page {
+  height: 236px;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px 0 14px;
+}
+.clip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 4px;
+  margin-bottom: 8px;
+}
+.clip-search {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--sola-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+  color: var(--sola-text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  user-select: text;
+}
+.clip-search:focus {
+  box-shadow: inset 0 0 0 1.5px var(--sola-accent);
+}
+.clip-filters {
+  display: flex;
+  gap: 2px;
+}
+.cf {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--sola-text-muted);
+  transition: background var(--sola-dur-fast) ease, color var(--sola-dur-fast) ease;
+}
+.cf:hover {
+  color: var(--sola-text);
+}
+.cf.active {
+  background: var(--sola-surface-hover);
+  color: var(--sola-text);
+}
+.clip-list {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.clip-list::-webkit-scrollbar {
+  width: 6px;
+}
+.clip-list::-webkit-scrollbar-thumb {
+  background: var(--sola-surface-hover);
+  border-radius: 6px;
+}
+.clip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--sola-r-s);
+  cursor: pointer;
+  transition: background var(--sola-dur-fast) ease, transform var(--sola-dur) var(--sola-ease-spring);
+}
+.clip + .clip {
+  margin-top: 2px;
+}
+.clip:hover {
+  background: var(--sola-surface-raised);
+}
+.clip:active {
+  transform: scale(0.98);
+}
+.clip.copied {
+  background: color-mix(in srgb, var(--sola-accent) 16%, transparent);
+}
+.clip .ct {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.clip.link .ct {
+  color: var(--sola-accent);
+}
+.clip img {
+  flex: none;
+  width: 64px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+}
+.clip .ci {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clip .ci small {
+  font-size: 10.5px;
+  color: var(--sola-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clip .acts {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--sola-dur-fast) ease;
+}
+.clip:hover .acts,
+.clip.pinned .acts {
+  opacity: 1;
+}
+.ib {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--sola-text-muted);
+  transition: background var(--sola-dur-fast) ease, color var(--sola-dur-fast) ease;
+}
+.ib:hover {
+  background: var(--sola-surface-hover);
+  color: var(--sola-text);
+}
+.ib.on {
+  color: var(--sola-accent);
+}
+.ib svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ib.txt {
+  width: auto;
+  padding: 0 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* ---------- étagère ---------- */
+.shelf-page {
+  height: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 0 16px;
+}
+.shelf-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 74px;
+  gap: 6px;
+  padding-right: 4px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border-radius: var(--sola-r-s);
+  cursor: grab;
+  transition: background var(--sola-dur-fast) ease, transform var(--sola-dur) var(--sola-ease-spring);
+  animation: swap var(--sola-dur-slow) var(--sola-ease-out);
+}
+.tile:hover {
+  background: var(--sola-surface-raised);
+}
+.tile:active {
+  transform: scale(0.94);
+  cursor: grabbing;
+}
+.tile .fi {
+  position: relative;
+  width: 34px;
+  height: 40px;
+  border-radius: 6px 12px 6px 6px;
+  background: var(--sola-surface-hover);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+  display: grid;
+  place-items: end center;
+  padding-bottom: 5px;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--fi, var(--sola-accent));
+}
+.tile .fi.dir {
+  border-radius: 6px;
+}
+.tile .fi.dl::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sola-accent);
+  box-shadow: 0 0 0 2px var(--sola-surface);
+}
+.tile .fn {
+  width: 100%;
+  font-size: 10.5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fichier glissé au-dessus de l'Island. */
+.island.drop-target {
+  box-shadow:
+    inset 0 0 0 2px var(--sola-accent),
+    0 12px 40px -6px var(--sola-shadow);
+}
+
+/* ---------- points caméra / micro ---------- */
+.pdots {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  display: flex;
+  gap: 4px;
+  z-index: 2;
+  opacity: calc(1 - var(--pc) * 4);
+  pointer-events: none;
+}
+.pdots i {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pdots i.on {
+  display: block;
+  animation: dot-in var(--sola-dur-slow) var(--sola-ease-spring);
+}
+.pdots .cam {
+  background: #30d158;
+  box-shadow: 0 0 8px #30d158;
+}
+.pdots .mic {
+  background: #ff9f0a;
+  box-shadow: 0 0 8px #ff9f0a;
+}
+@keyframes dot-in {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+/* Le contenu compact se décale pour laisser la place aux points. */
+.island .compact {
+  margin-left: calc(var(--dots, 0px) / -2);
+}
+
+/* Égaliseur piloté par le vrai spectre : plus d'animation CSS. */
+.eq.live i {
+  animation: none;
+  transition: transform 60ms linear;
+}
+
+/* ---------- musique : visualiseur, paroles, karaoké ---------- */
+.music-page {
+  height: 128px;
+}
+.m-viz {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 46px;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  opacity: 0.22;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
+}
+.m-viz i {
+  flex: 1;
+  height: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--m-accent);
+  transform-origin: bottom;
+  transform: scaleY(0.02);
+  transition: transform 70ms linear;
+}
+.m-main,
+.m-art,
+.m-controls {
+  position: relative;
+  z-index: 1;
+}
+.m-lyric {
+  margin-top: 4px;
+  min-height: 15px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--m-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-lyric.swap-in {
+  animation: swap var(--sola-dur) var(--sola-ease-out);
+}
+.m-progress {
+  margin-top: 8px;
+}
+.m-kara {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--sola-text-muted);
+  transition: background var(--sola-dur-fast) ease, color var(--sola-dur-fast) ease;
+}
+.m-kara:hover {
+  background: var(--sola-surface-hover);
+  color: var(--sola-text);
+}
+.m-kara svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.music-page.no-lyrics .m-kara {
+  display: none;
+}
+
+/* ---------- appareils ---------- */
+.devices-page {
+  height: 170px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 0 16px;
+}
+.dev-list {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.dev {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px;
+  border-radius: var(--sola-r-s);
+  font-size: 12.5px;
+}
+.dev + .dev {
+  margin-top: 2px;
+}
+.dev .a-icon {
+  width: 26px;
+  height: 26px;
+}
+.dev .dn {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dev .dn small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--sola-text-muted);
+}
+.dev .lvl {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.dev .lvl .bar {
+  width: 56px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sola-surface-hover);
+  overflow: hidden;
+}
+.dev .lvl .bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--lvl, #30d158);
+}
+
+/* 8 onglets dans 372 px : un peu plus serrés. */
+.tab {
+  padding: 0 9px;
+}
+
+/* ---------- favoris ---------- */
+.fav-page {
+  height: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 0 16px;
+}
+.fav-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-auto-rows: 76px;
+  gap: 4px;
+  padding-right: 4px;
+}
+.fav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--sola-r-s);
+  cursor: pointer;
+  transition:
+    background var(--sola-dur-fast) ease,
+    transform var(--sola-dur) var(--sola-ease-spring);
+}
+.fav:hover {
+  background: var(--sola-surface-raised);
+}
+.fav:hover img {
+  transform: translateY(-2px) scale(1.06);
+}
+.fav:active {
+  transform: scale(0.92);
+}
+.fav img,
+.fav .fph {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
+  transition: transform var(--sola-dur) var(--sola-ease-spring);
+}
+.fav .fph {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--sola-surface-hover);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sola-accent);
+}
+.fav span {
+  width: 100%;
+  padding: 0 2px;
+  font-size: 10.5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Rebond au lancement, comme le Dock de macOS. */
+.fav.launching img,
+.fav.launching .fph {
+  animation: launch-bounce calc(900ms / var(--sola-speed)) var(--sola-ease-out);
+}
+@keyframes launch-bounce {
+  0%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-12px); }
+  50% { transform: translateY(0); }
+  70% { transform: translateY(-5px); }
+}
+
+/* ---------- Liquid Glass ---------- */
+.glass-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+/* L'image de l'arrière-plan sert de matière au verre mais ne s'affiche pas elle-même. */
+.glass-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.glass-shell {
+  position: absolute;
+  left: 50%;
+  top: var(--offset-y, 8px);
+  transform: translateX(-50%);
+  width: 12px;
+  height: 12px;
+}
+/* L'Island devient un voile teinté : on voit le verre réfractant au travers. */
+.island.glass {
+  background: color-mix(in srgb, var(--sola-surface) calc(var(--bg-opacity, 0.6) * 100%), transparent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    0 calc(6px + var(--p) * 12px) calc(18px + var(--p) * 26px) -6px var(--sola-shadow);
+}
+.island.glass .c-time,
+.island.glass .a-title,
+.island.glass .big {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Opacité du fond réglable (Réglages › Island), aussi sans Liquid Glass. */
+.island:not(.glass) {
+  background: color-mix(in srgb, var(--sola-surface) calc(var(--bg-opacity, 1) * 100%), transparent);
+}
+
+/* Titre défilant (trop long pour la place). */
+.m-title.marquee {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 6px, #000 calc(100% - 14px), transparent);
+}
+.m-title > span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.m-title.marquee > span {
+  animation: mq var(--mq-d, 8s) ease-in-out infinite alternate;
+}
+@keyframes mq {
+  0%, 18% { transform: translateX(0); }
+  82%, 100% { transform: translateX(var(--mq)); }
+}
+/* Visualiseur au silence : effacé (plus de pointillés sous les commandes). */
+.m-viz {
+  transition: opacity var(--sola-dur-slow) ease;
+}
+.m-viz.idle {
+  opacity: 0;
+}
+
+/* Étagère vide : mode d'emploi discret sous le message. */
+.feed-empty small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+/* Dossier dans l'étagère (icône Phosphor). */
+.dir-ico {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- encoche : collée à la barre des menus ---------- */
+/* Noire et opaque comme l'encoche d'un MacBook, dessus plat (coins arrondis en bas seulement). */
+.island.attached,
+.island.attached.glass {
+  background: #000;
+  box-shadow: 0 calc(4px + var(--p) * 14px) calc(14px + var(--p) * 28px) -6px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- Aujourd'hui : heure et date, musique en cours à droite ---------- */
+.big .hm {
+  font-weight: 600;
+}
+.big .sec {
+  color: var(--sola-text-muted);
+  font-weight: 500;
+}
+.tnp {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 170px;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: var(--sola-surface-raised);
+}
+.tnp:hover {
+  background: var(--sola-surface-hover);
+}
+.tnp-art {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--sola-text-muted);
+  background: var(--sola-surface-hover) center / cover no-repeat;
+}
+.tnp-art svg {
+  width: 18px;
+  height: 18px;
+}
+.tnp-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tnp-text b,
+.tnp-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tnp-text b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tnp-text small {
+  font-size: 11.5px;
+  color: var(--sola-text-muted);
+}
+
+/* ---------- Carte de connexion d'un appareil (écouteurs, manette…) ---------- */
+.act-layer.device .a-icon,
+#act.device .a-icon {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.dev-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+.dev-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.dev-ring circle {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.dev-ring .bg {
+  stroke: rgba(255, 255, 255, 0.15);
+}
+.dev-ring b {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#act.device .a-icon svg,
+#act.device .dev-ring b {
+  color: #fff;
+}
+
+/* Appli sans icône : icône générique. */
+.fph.gen {
+  background: none;
+  box-shadow: none;
+}
+
+/* Étagère : vraie vignette du fichier. */
+.tile .fi.thumb {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.tile .fi.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+}

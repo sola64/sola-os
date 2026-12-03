@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sola OS — Réglages</title>
+    <script type="module" src="./settings.ts"></script>
+  </head>
+  <body>
+    <div class="app">
+      <!-- Barre de titre personnalisée (déplaçable) -->
+      <header class="titlebar" data-tauri-drag-region>
+        <!-- Boutons de fenêtre façon macOS : fermer, réduire (agrandir désactivé, fenêtre de taille fixe) -->
+        <div class="traffic">
+          <button class="tl close" id="btn-close" aria-label="Fermer">
+            <svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg>
+          </button>
+          <button class="tl min" id="btn-min" aria-label="Réduire">
+            <svg viewBox="0 0 12 12"><path d="M3 6h6" /></svg>
+          </button>
+          <span class="tl zoom off" aria-hidden="true"></span>
+        </div>
+        <div class="brand" data-tauri-drag-region>
+          <span class="logo" aria-hidden="true"><svg data-icon="sola"></svg></span>
+          <span class="brand-name" data-tauri-drag-region>Sola <b>OS</b></span>
+        </div>
+      </header>
+
+      <nav class="sidebar" id="nav">
+        <label class="search">
+          <svg data-icon="search"></svg>
+          <input id="search" type="search" placeholder="Rechercher" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="nav-indicator" id="nav-indicator"></div>
+        <button class="nav-item active" data-page="modules">
+          <svg data-icon="nav-modules"></svg>
+          <span>Modules</span>
+        </button>
+        <button class="nav-item" data-page="appearance">
+          <svg data-icon="nav-appearance"></svg>
+          <span>Apparence</span>
+        </button>
+        <button class="nav-item" data-page="island">
+          <svg data-icon="nav-island"></svg>
+          <span>Island</span>
+        </button>
+        <button class="nav-item" data-page="menubar">
+          <svg data-icon="nav-menubar"></svg>
+          <span>Barre des menus</span>
+        </button>
+        <button class="nav-item" data-page="corners">
+          <svg data-icon="nav-corners"></svg>
+          <span>Coins actifs</span>
+        </button>
+        <button class="nav-item" data-page="dock">
+          <svg data-icon="nav-dock"></svg>
+          <span>Dock</span>
+        </button>
+        <button class="nav-item" data-page="launcher">
+          <svg data-icon="nav-launcher"></svg>
+          <span>Launcher</span>
+        </button>
+        <button class="nav-item" data-page="widgets">
+          <svg data-icon="nav-widgets"></svg>
+          <span>Widgets</span>
+        </button>
+        <button class="nav-item" data-page="general">
+          <svg data-icon="nav-general"></svg>
+          <span>Général</span>
+        </button>
+        <div class="sidebar-foot" id="version"></div>
+      </nav>
+
+      <main class="content" id="content">
+        <!-- ===== Modules ===== -->
+        <section class="page active" data-page="modules">
+          <h1>Modules</h1>
+          <p class="lead">Active seulement ce dont tu te sers.</p>
+          <div class="module-grid" id="module-grid"></div>
+        </section>
+
+        <!-- ===== Apparence ===== -->
+        <section class="page" data-page="appearance">
+          <h1>Apparence</h1>
+          <p class="lead">Le thème s'applique tout de suite, partout.</p>
+          <div class="card list" id="accent-row"></div>
+          <div class="theme-grid" id="theme-grid"></div>
+          <div class="row-actions">
+            <button class="btn" id="btn-theme-new">
+              <svg data-icon="plus"></svg>
+              Nouveau thème
+            </button>
+            <button class="btn" id="btn-theme-import">
+              <svg data-icon="import"></svg>
+              Importer…
+            </button>
+            <input type="file" id="theme-file" accept=".json,application/json" hidden />
+            <button class="btn" id="btn-themes-folder">
+              <svg data-icon="folder"></svg>
+              Ouvrir le dossier des thèmes
+            </button>
+            <button class="btn ghost" id="btn-themes-reload">
+              <svg data-icon="refresh"></svg>
+              Recharger
+            </button>
+          </div>
+          <h2 class="section-title">Galerie de thèmes</h2>
+          <p class="hint">Des thèmes prêts à l'emploi, installés en un clic. Tu peux ensuite les personnaliser.</p>
+          <div class="theme-grid" id="theme-gallery"></div>
+          <p class="hint">
+            Astuce : duplique un fichier <code>.json</code>, change son <code>id</code> et ses couleurs.
+            Si tu modifies le thème actif, chaque sauvegarde s'applique en direct.
+          </p>
+        </section>
+
+        <!-- ===== Island ===== -->
+        <section class="page" data-page="island">
+          <h1>Island</h1>
+          <p class="lead">Survole l'Island pour l'ouvrir, clique pour la garder ouverte.</p>
+          <div class="card list" id="island-options"></div>
+          <div class="card list island-tests" id="island-tests"></div>
+          <div class="subsection" id="favorites-panel">
+            <h2>Favoris</h2>
+            <div class="card list" id="favorites"></div>
+          </div>
+          <div class="subsection" id="reminders-panel">
+            <h2>Rappels</h2>
+            <div class="card list" id="reminders"></div>
+          </div>
+          <div class="subsection" id="notch-panel" hidden>
+            <h2>Moteur NotchIsland</h2>
+            <div class="card list" id="notch-rows"></div>
+          </div>
+        </section>
+
+        <!-- ===== Dock ===== -->
+        <section class="page" data-page="dock">
+          <h1>Dock</h1>
+          <p class="lead">Clic droit sur une appli ouverte › « Garder dans le Dock » pour l'épingler.</p>
+          <div class="card list" id="dock-options"></div>
+        </section>
+
+        <!-- ===== Launcher ===== -->
+        <section class="page" data-page="launcher">
+          <h1>Launcher</h1>
+          <p class="lead">Alt+Espace. Essaie aussi un calcul (<code>12*7+3</code>) ou une conversion (<code>10 km en miles</code>).</p>
+          <div class="card list" id="launcher-options"></div>
+        </section>
+
+        <!-- ===== Barre des menus ===== -->
+        <section class="page" data-page="menubar">
+          <h1>Barre des menus</h1>
+          <p class="lead">Clique sur l'heure pour les notifications, sur l'icône à côté pour le Centre de contrôle.</p>
+          <div class="card list" id="menubar-options"></div>
+        </section>
+
+        <!-- ===== Coins actifs ===== -->
+        <section class="page" data-page="corners">
+          <h1>Coins actifs</h1>
+          <p class="lead">Pousse la souris dans un coin pour lancer l'action choisie. Inactif en plein écran.</p>
+          <div class="card list" id="corners-enable"></div>
+          <div class="corners" id="corners"></div>
+        </section>
+
+        <!-- ===== Widgets ===== -->
+        <section class="page" data-page="widgets">
+          <h1>Widgets</h1>
+          <p class="lead">Clic droit sur un widget › « Modifier les widgets » pour les déplacer, en ajouter ou en retirer.</p>
+          <div class="card list" id="widgets-options"></div>
+        </section>
+
+        <!-- ===== Résultats de recherche ===== -->
+        <section class="page" data-page="search">
+          <h1>Recherche</h1>
+          <div class="card list" id="search-results"></div>
+        </section>
+
+        <!-- ===== Général ===== -->
+        <section class="page" data-page="general">
+          <h1>Général</h1>
+          <p class="lead">Démarrage, mises à jour et diagnostic.</p>
+          <div class="card list">
+            <div class="row">
+              <div class="row-text">
+                <div class="row-title">Lancer au démarrage de Windows</div>
+                <div class="row-sub">Sola OS démarre avec Windows.</div>
+              </div>
+              <button class="switch" id="sw-autostart" role="switch" aria-checked="false"><span></span></button>
+            </div>
+            <div class="row">
+              <div class="row-text">
+                <div class="row-title">Dossier des thèmes</div>
+                <div class="row-sub mono" id="themes-dir"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-text">
+                <div class="row-title">Mises à jour</div>
+                <div class="row-sub" id="update-sub">Vérifiées automatiquement.</div>
+              </div>
+              <button class="btn" id="btn-update">Rechercher</button>
+            </div>
+            <div class="row">
+              <div class="row-text">
+                <div class="row-title">Journal de diagnostic</div>
+                <div class="row-sub">Utile en cas de problème.</div>
+              </div>
+              <button class="btn" id="btn-log">Ouvrir</button>
+            </div>
+            <div class="row">
+              <div class="row-text">
+                <div class="row-title">Signaler un bug</div>
+                <div class="row-sub">Crée un rapport dans Téléchargements. Ta ville et ton agenda en sont retirés.</div>
+              </div>
+              <button class="btn" id="btn-report">Créer le rapport</button>
+            </div>
+            <div class="row">
+              <div class="row-text">
+                <div class="row-title">Quitter Sola OS</div>
+                <div class="row-sub">Ferme tous les modules.</div>
+              </div>
+              <button class="btn danger" id="btn-quit">Quitter</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div class="toast" id="toast"></div>
+  </body>
+</html>

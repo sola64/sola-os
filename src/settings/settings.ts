@@ -1,0 +1,1090 @@
+// Réglages Sola OS.
+import "../styles/base.css";
+import "./settings.css";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { api, EVENTS, on, type Favorite, type ModuleInfo, type NotchStatus, type PlayerInfo, type Reminder, type Snapshot, type Theme, type TimersData } from "../core/api";
+import { currentTheme, initTheme } from "../core/theme";
+import { BUNDLED_IDS, GALLERY, openEditor, readThemeFile } from "./theme-editor";
+import { genericApp, hydrateIcons, icon } from "../core/icons";
+import { showWelcome, welcomeDone } from "./welcome";
+
+hydrateIcons();
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const win = getCurrentWindow();
+let snap: Snapshot;
+
+// ---------- utilitaires ----------
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Record<string, unknown> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") el.className = String(v);
+    else if (k === "html") el.innerHTML = String(v);
+    else if (k.startsWith("on") && typeof v === "function")
+      el.addEventListener(k.slice(2), v as EventListener);
+    else if (v !== undefined && v !== false) el.setAttribute(k, String(v));
+  }
+  el.append(...children);
+  return el;
+}
+
+let toastTimer = 0;
+function toast(msg: string) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+function switchEl(checked: boolean, onChange: (v: boolean) => void, disabled = false) {
+  const sw = h("button", {
+    class: "switch",
+    role: "switch",
+    "aria-checked": String(checked),
+    disabled,
+  }, h("span"));
+  sw.addEventListener("click", () => {
+    const v = sw.getAttribute("aria-checked") !== "true";
+    sw.setAttribute("aria-checked", String(v)); // retour visuel immédiat
+    onChange(v);
+  });
+  return sw;
+}
+
+// Icône des modules (clé envoyée par Sola OS) → glyphe plein sur tuile colorée.
+const ICONS: Record<string, string> = {
+  island: "nav-island",
+  dock: "nav-dock",
+  launcher: "nav-launcher",
+  notch: "nav-notch",
+  switcher: "nav-switcher",
+  corners: "nav-corners",
+  menubar: "nav-menubar",
+  widgets: "nav-widgets",
+  hud: "nav-hud",
+  snap: "nav-snap",
+  mission: "nav-mission",
+}
+
+// ---------- navigation ----------
+function setupNav() {
+  const items = [...document.querySelectorAll<HTMLButtonElement>(".nav-item")];
+  const indicator = $("nav-indicator");
+  const move = (btn: HTMLElement) => {
+    indicator.style.transform = `translateY(${btn.offsetTop}px)`;
+  };
+  const go = (page: string) => {
+    currentPage = page;
+    items.forEach((b) => b.classList.toggle("active", b.dataset.page === page));
+    document
+      .querySelectorAll<HTMLElement>(".page")
+      .forEach((p) => p.classList.toggle("active", p.dataset.page === page));
+    const btn = items.find((b) => b.dataset.page === page);
+    indicator.style.opacity = btn ? "1" : "0"; // page de recherche : pas d'élément sélectionné
+    if (btn) move(btn);
+  };
+  items.forEach((b) =>
+    b.addEventListener("click", () => {
+      ($("search") as HTMLInputElement).value = "";
+      go(b.dataset.page!);
+    }),
+  );
+  // Première image : pastille sur la page ACTIVE (si on a déjà changé de page entre-temps, on ne la ramène pas en haut).
+  requestAnimationFrame(() => {
+    const active = items.find((b) => b.classList.contains("active"));
+    if (active) move(active);
+  });
+  return go;
+}
+
+// ---------- recherche (comme les Réglages du Mac) ----------
+let currentPage = "modules";
+const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function setupSearch(go: (page: string) => void) {
+  const input = $("search") as HTMLInputElement;
+  const box = $("search-results");
+  let before = "modules";
+  const pageName = (p: string) => document.querySelector(`.nav-item[data-page="${p}"] span`)?.textContent ?? p;
+  input.addEventListener("input", () => {
+    const q = norm(input.value.trim());
+    if (!q) return go(before);
+    if (currentPage !== "search") before = currentPage;
+    const words = q.split(/\s+/);
+    const hits: { page: string; title: string; sub: string; el: HTMLElement }[] = [];
+    document.querySelectorAll<HTMLElement>(".page").forEach((p) => {
+      const page = p.dataset.page!;
+      if (page === "search") return;
+      p.querySelectorAll<HTMLElement>(".row, .module, .theme").forEach((r) => {
+        const title = r.querySelector(".row-title, .module-name, .theme-name")?.textContent?.trim() ?? "";
+        const sub = r.querySelector(".row-sub, .module-desc, .theme-desc")?.textContent?.trim() ?? "";
+        const hay = norm(`${pageName(page)} ${title} ${sub}`);
+        if (title && words.every((w) => hay.includes(w))) hits.push({ page, title, sub, el: r });
+      });
+    });
+    box.replaceChildren(
+      ...(hits.length
+        ? hits.slice(0, 40).map((hit) => {
+            const row = h("button", { class: "row result" },
+              h("div", { class: "row-text" }, h("div", { class: "row-title" }, hit.title), h("div", { class: "row-sub" }, `${pageName(hit.page)}${hit.sub ? " · " + hit.sub : ""}`)),
+              h("span", { class: "result-go", html: icon("caret-right") }),
+            );
+            row.addEventListener("click", () => {
+              input.value = "";
+              go(hit.page);
+              hit.el.scrollIntoView({ behavior: "smooth", block: "center" });
+              hit.el.classList.remove("flash");
+              void hit.el.offsetWidth;
+              hit.el.classList.add("flash");
+            });
+            return row;
+          })
+        : [h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Aucun résultat"), h("div", { class: "row-sub" }, "Essaie un autre mot : « verre », « météo », « raccourci »…")))]),
+    );
+    go("search");
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey && e.key.toLowerCase() === "f") || (e.key === "/" && document.activeElement?.tagName !== "INPUT")) {
+      e.preventDefault();
+      input.focus();
+      input.select();
+    }
+    if (e.key === "Escape" && document.activeElement === input && input.value) {
+      input.value = "";
+      go(before);
+    }
+  });
+}
+
+// ---------- couleur d'accent ----------
+async function renderAccent() {
+  const box = $("accent-row");
+  const src = await invoke<string>("accent_get").catch(() => "windows");
+  box.replaceChildren(
+    h("div", { class: "row" },
+      h("div", { class: "row-text" },
+        h("div", { class: "row-title" }, "Couleur d'accent de Windows"),
+        h("div", { class: "row-sub" }, "Comme sur Mac : boutons, interrupteurs et sélections prennent la couleur choisie dans Windows. Désactivé, c'est celle du thème."),
+      ),
+      switchEl(src !== "theme", (v) => void invoke("accent_set", { source: v ? "windows" : "theme" })),
+    ),
+  );
+}
+
+// ---------- modules ----------
+function renderModules() {
+  const grid = $("module-grid");
+  grid.replaceChildren(
+    ...snap.modules.filter((m) => m.listed !== false).map((m) => {
+      const card = h(
+        "div",
+        { class: `module${m.enabled ? " on" : ""}${m.available ? "" : " soon"}` },
+        h(
+          "div",
+          { class: "module-head" },
+          h("div", { class: "module-icon", "data-id": m.id, html: icon(ICONS[m.icon] ?? "nav-modules") }),
+          switchEl(m.enabled, (v) => toggleModule(m, v, card), !m.available),
+        ),
+        h(
+          "div",
+          {},
+          h(
+            "div",
+            { class: "module-name" },
+            m.name,
+            ...(m.available ? [] : [h("span", { class: "badge" }, "Bientôt")]),
+            ...(m.id === "island" && (m.options as { engine?: string }).engine === "notchisland"
+              ? [h("span", { class: "badge warn", title: "L'Island est affichée par l'app NotchIsland" }, "via NotchIsland")]
+              : []),
+          ),
+          h("div", { class: "module-desc" }, m.description),
+        ),
+      );
+      return card;
+    }),
+  );
+}
+
+async function toggleModule(m: Pick<ModuleInfo, "id" | "name">, enabled: boolean, card: HTMLElement) {
+  card.classList.toggle("on", enabled);
+  try {
+    await api.setModuleEnabled(m.id, enabled);
+    toast(`${m.name} ${enabled ? "activée" : "désactivée"}`);
+  } catch (e) {
+    toast(String(e));
+    await refresh();
+  }
+}
+
+// ---------- thèmes ----------
+function themePreview(t: Theme) {
+  const c = t.colors;
+  const p = h("div", { class: "theme-preview" });
+  p.style.background = `radial-gradient(120% 90% at 20% 0%, ${c.accent}33, transparent 60%), linear-gradient(160deg, ${c.surface}, #000)`;
+  const pill = h("div", { class: "pill" }, h("i"), "9:41");
+  pill.style.cssText += `background:${c.surface};color:${c.text};box-shadow:inset 0 0 0 1px ${c.border};border-radius:${Math.min(9, t.radius.island)}px`;
+  (pill.firstChild as HTMLElement).style.background = c.accent;
+  const panel = h("div", { class: "panel" });
+  panel.style.cssText = `background:${c.surfaceRaised};box-shadow:inset 0 0 0 1px ${c.border};border-radius:${Math.round(t.radius.medium / 1.6)}px`;
+  const bars: [string, string][] = [
+    [c.text, "62%"],
+    [c.textMuted, "40%"],
+  ];
+  for (const [col, w] of bars) {
+    const b = h("div", { class: "bar" });
+    b.style.cssText = `background:${col};width:${w};opacity:.8`;
+    panel.append(b);
+  }
+  const dots = h("div", { class: "dots" });
+  for (const col of [c.accent, c.accent2]) {
+    const d = h("i");
+    d.style.background = col;
+    dots.append(d);
+  }
+  panel.append(dots);
+  p.append(pill, panel);
+  return p;
+}
+
+const ICON_EDIT = icon("edit");
+const ICON_COPY = icon("copy");
+const ICON_EXPORT = icon("export");
+const ICON_TRASH = icon("trash");
+
+function themeCard(t: Theme, actions: HTMLElement[], onPick?: () => void, active = false) {
+  const card = h(
+    "div",
+    { class: `theme${active ? " active" : ""}`, tabindex: 0, role: "button" },
+    themePreview(t),
+    h("div", { class: "theme-meta" },
+      h("div", { class: "theme-name" }, t.name, h("span", { class: "check", html: '<svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>' })),
+      h("div", { class: "theme-desc" }, t.description ?? ""),
+    ),
+    h("div", { class: "theme-actions" }, ...actions),
+  );
+  if (onPick) {
+    card.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest(".theme-actions")) onPick(); });
+    card.addEventListener("keydown", (e) => { if (e.key === "Enter") onPick(); });
+  }
+  return card;
+}
+
+function actionBtn(icon: string, title: string, fn: () => void, cls = "") {
+  return h("button", { class: `ta ${cls}`, title, html: icon, onclick: (e: Event) => { e.stopPropagation(); fn(); } });
+}
+
+function editTheme(t: Theme, isNew: boolean) {
+  openEditor(h, t, isNew, (id) => {
+    if (id) {
+      toast(isNew ? "Thème créé et appliqué" : "Thème enregistré");
+      void refresh(false);
+    }
+  });
+}
+
+function renderThemes() {
+  const mine = new Set(snap.themes.map((t) => t.id));
+  $("theme-grid").replaceChildren(
+    ...snap.themes.map((t) => {
+      const bundled = BUNDLED_IDS.includes(t.id);
+      const acts = [
+        actionBtn(bundled ? ICON_COPY : ICON_EDIT, bundled ? "Personnaliser (crée une copie)" : "Modifier", () => editTheme(t, false)),
+        actionBtn(ICON_EXPORT, "Exporter (dans Téléchargements)", async () => {
+          try { await api.themeExport(t.id); toast("Thème exporté dans Téléchargements"); } catch (e) { toast(String(e)); }
+        }),
+      ];
+      if (!bundled) acts.push(actionBtn(ICON_TRASH, "Supprimer", async () => {
+        if (!confirm(`Supprimer le thème « ${t.name} » ? Cette action est définitive.`)) return;
+        try { await api.themeDelete(t.id); toast("Thème supprimé"); await refresh(false); } catch (e) { toast(String(e)); }
+      }, "danger"));
+      return themeCard(t, acts, () => {
+        snap.theme = t.id;
+        renderThemes();
+        void api.setTheme(t.id);
+      }, t.id === snap.theme);
+    }),
+  );
+  $("theme-gallery").replaceChildren(
+    ...GALLERY.map((t) => {
+      const installed = mine.has(t.id);
+      const btn = h("button", { class: `btn ${installed ? "ghost" : ""}`, disabled: installed }, installed ? "Installé" : "Installer");
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        try { await api.themeSave(t, true); toast(`« ${t.name} » installé et appliqué`); await refresh(false); } catch (err) { toast(String(err)); }
+      });
+      return themeCard(t, [btn]);
+    }),
+  );
+}
+
+// ---------- island ----------
+interface IslandOptions {
+  offsetY: number;
+  attachToMenubar: boolean;
+  offsetX: number;
+  expandOnHover: boolean;
+  hoverDelay: number;
+  showSeconds: boolean;
+  format24h: boolean;
+  compactWidth: number;
+  hideInFullscreen: boolean;
+  engine: "sola" | "notchisland";
+  player: string;
+  weatherCity: string;
+  calendarUrl: string;
+  clipboardHistory: boolean;
+  clipboardOcr: boolean;
+  downloadsToShelf: boolean;
+  privacyAlerts: boolean;
+  windowsNotifications: boolean;
+  bluetoothBattery: boolean;
+  dualsenseFullMode: boolean;
+  visualizer: boolean;
+  lyrics: boolean;
+  glass: boolean;
+  captureVisible: boolean;
+  glassBlur: number;
+  glassRefraction: number;
+  bgOpacity: number;
+  allScreens: boolean;
+}
+
+type Field =
+  | { key: keyof IslandOptions; kind: "switch"; title: string; sub: string }
+  | { key: keyof IslandOptions; kind: "range"; title: string; sub: string; min: number; max: number; step: number; unit: string };
+
+const ISLAND_FIELDS: Field[] = [
+  { key: "glass", kind: "switch", title: "Liquid Glass", sub: "Effet de verre sur ce qu'il y a derrière. L'élément devient invisible dans les captures d'écran." },
+  { key: "captureVisible", kind: "switch", title: "Visible en capture et en stream", sub: "Apparaît dans les captures et les streams (Discord, OBS). Remplace le verre par un fond translucide." },
+  { key: "glassBlur", kind: "range", title: "Flou du verre", sub: "0 = verre clair, 1 = verre dépoli.", min: 0, max: 1, step: 0.05, unit: "" },
+  { key: "glassRefraction", kind: "range", title: "Déformation des bords", sub: "Intensité de la déformation sur les bords.", min: 0, max: 1, step: 0.05, unit: "" },
+  { key: "bgOpacity", kind: "range", title: "Opacité du fond", sub: "Avec l'effet de verre : plus bas, plus de verre visible.", min: 0, max: 100, step: 5, unit: "%" },
+  { key: "allScreens", kind: "switch", title: "Sur tous les écrans", sub: "Une Island en haut de chaque écran (sinon : seulement l'écran principal)." },
+  { key: "expandOnHover", kind: "switch", title: "Agrandir au survol", sub: "Affiche la date, la semaine et la progression du jour." },
+  { key: "showSeconds", kind: "switch", title: "Secondes dans la pilule", sub: "Affiche hh:mm:ss au repos." },
+  { key: "format24h", kind: "switch", title: "Format 24 heures", sub: "Sinon : 12 h avec AM / PM." },
+  { key: "clipboardHistory", kind: "switch", title: "Historique du presse-papiers", sub: "Texte, liens et images copiés. Les mots de passe sont ignorés." },
+  { key: "clipboardOcr", kind: "switch", title: "Lire le texte des captures", sub: "OCR hors ligne de Windows sur les images copiées (Win+Maj+S…)." },
+  { key: "downloadsToShelf", kind: "switch", title: "Téléchargements vers l'étagère", sub: "Chaque fichier téléchargé arrive sur l'étagère." },
+  { key: "visualizer", kind: "switch", title: "Visualiseur audio réel", sub: "Suit le son des haut-parleurs. Rien n'est enregistré." },
+  { key: "lyrics", kind: "switch", title: "Paroles synchronisées", sub: "LRCLIB, gratuit et sans compte : seuls l'artiste, le titre et la durée sont envoyés." },
+  { key: "windowsNotifications", kind: "switch", title: "Notifications Windows", sub: "Discord, WhatsApp, mails… dans l'Island. Rien n'est enregistré." },
+  { key: "privacyAlerts", kind: "switch", title: "Alerte caméra / micro", sub: "Prévient quand une appli se met à filmer ou à écouter." },
+  { key: "bluetoothBattery", kind: "switch", title: "Batteries Bluetooth", sub: "Casques, souris, manettes : niveau dans l'onglet Appareils, alerte sous 15 %." },
+  { key: "dualsenseFullMode", kind: "switch", title: "Batterie de la DualSense en Bluetooth", sub: "Nécessaire pour lire sa batterie, comme le fait Steam." },
+  { key: "hideInFullscreen", kind: "switch", title: "S'effacer en plein écran", sub: "Jeux et vidéos en plein écran." },
+  { key: "attachToMenubar", kind: "switch", title: "Encoche dans la barre des menus", sub: "L'Island se colle en haut, comme l'encoche d'un MacBook." },
+  { key: "compactWidth", kind: "range", title: "Largeur au repos", sub: "Taille de la pilule compacte.", min: 96, max: 220, step: 2, unit: "px" },
+  { key: "offsetY", kind: "range", title: "Distance au bord haut", sub: "Décale la pilule vers le bas.", min: 0, max: 48, step: 1, unit: "px" },
+  { key: "offsetX", kind: "range", title: "Décalage horizontal", sub: "Utile si une autre appli occupe déjà le centre.", min: -900, max: 900, step: 10, unit: "px" },
+  { key: "hoverDelay", kind: "range", title: "Délai avant agrandissement", sub: "Évite les ouvertures accidentelles.", min: 0, max: 500, step: 10, unit: "ms" },
+];
+
+function renderIsland() {
+  const m = snap.modules.find((x) => x.id === "island") as ModuleInfo<IslandOptions> | undefined;
+  const box = $("island-options");
+  if (!m) return box.replaceChildren();
+  const opts = m.options;
+  const rows: HTMLElement[] = [];
+
+  rows.push(
+    h(
+      "div",
+      { class: "row" },
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Activer l'Island"), h("div", { class: "row-sub" }, "Affiche la pilule en haut de l'écran.")),
+      switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div"))),
+    ),
+  );
+
+  // Moteur : une seule Island, affichée soit par Sola, soit par l'app NotchIsland.
+  const engine = opts.engine ?? "sola";
+  const seg = h(
+    "div",
+    { class: "seg" },
+    ...(["sola", "notchisland"] as const).map((e) =>
+      h(
+        "button",
+        {
+          class: e === engine ? "active" : "",
+          onclick: async () => {
+            if (e === engine) return;
+            toast(e === "sola" ? "Passage à l'Island Sola…" : "Passage à NotchIsland…");
+            try {
+              await api.setModuleOptions("island", { engine: e });
+            } catch (err) {
+              toast(String(err));
+            }
+            await refresh();
+          },
+        },
+        e === "sola" ? "Sola" : "NotchIsland",
+      ),
+    ),
+  );
+  rows.push(
+    h(
+      "div",
+      { class: "row" },
+      h(
+        "div",
+        { class: "row-text" },
+        h("div", { class: "row-title" }, "Moteur"),
+        h(
+          "div",
+          { class: "row-sub" },
+          engine === "sola"
+            ? "Sola : la nouvelle Island. Ses fonctions arrivent au fil de la migration."
+            : "NotchIsland : ton app actuelle, avec toutes ses fonctions, lancée par Sola OS.",
+        ),
+      ),
+      seg,
+    ),
+  );
+
+  let pending: Partial<IslandOptions> = {};
+  let timer = 0;
+  const send = (patch: Partial<IslandOptions>) => {
+    Object.assign(pending, patch);
+    if (timer) return;
+    timer = window.setTimeout(() => {
+      const p = pending;
+      pending = {};
+      timer = 0;
+      void api.setModuleOptions("island", p);
+    }, 40);
+  };
+
+  if (engine === "sola") rows.push(playerRow(opts.player ?? ""), weatherRow(opts.weatherCity ?? ""), calendarRow(opts.calendarUrl ?? ""));
+
+  for (const f of engine === "notchisland" ? [] : ISLAND_FIELDS) {
+    const text = h("div", { class: "row-text" }, h("div", { class: "row-title" }, f.title), h("div", { class: "row-sub" }, f.sub));
+    let control: HTMLElement;
+    if (f.kind === "switch") {
+      control = switchEl(Boolean(opts[f.key]), (v) => send({ [f.key]: v }));
+    } else {
+      const val = Number(opts[f.key]);
+      const input = h("input", { type: "range", min: f.min, max: f.max, step: f.step, value: val }) as HTMLInputElement;
+      const out = h("output", {}, `${val} ${f.unit}`);
+      const fill = () => input.style.setProperty("--fill", `${((Number(input.value) - f.min) / (f.max - f.min)) * 100}%`);
+      fill();
+      input.addEventListener("input", () => {
+        out.textContent = `${input.value} ${f.unit}`;
+        fill();
+        send({ [f.key]: Number(input.value) });
+      });
+      control = h("div", { class: "slider" }, input, out);
+    }
+    rows.push(h("div", { class: "row" }, text, control));
+  }
+  box.replaceChildren(...rows);
+  renderIslandTests(m.enabled && !m.suppressed);
+  $("island-tests").hidden = engine === "notchisland";
+  $("notch-panel").hidden = engine !== "notchisland";
+  $("reminders-panel").hidden = engine === "notchisland";
+  $("favorites-panel").hidden = engine === "notchisland";
+  void renderFavorites();
+  void renderReminders();
+}
+
+// ---------- lecteur multimédia ----------
+function playerRow(current: string) {
+  const select = h("select", { class: "select" }) as HTMLSelectElement;
+  const fill = (players: PlayerInfo[]) => {
+    const opts = [{ appId: "", name: "Automatique (celui qui joue)" }, ...players];
+    if (current && !players.some((p) => p.appId === current)) opts.push({ appId: current, name: "Lecteur choisi (fermé)" });
+    select.replaceChildren(...opts.map((p) => {
+      const o = h("option", { value: p.appId }, p.name) as HTMLOptionElement;
+      o.selected = p.appId === current;
+      return o;
+    }));
+  };
+  fill([]);
+  void api.musicPlayers().then(fill);
+  select.addEventListener("change", async () => {
+    await api.setModuleOptions("island", { player: select.value });
+    void api.musicControl("refresh");
+    toast("Lecteur multimédia mis à jour");
+  });
+  return h(
+    "div",
+    { class: "row" },
+    h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Lecteur multimédia"), h("div", { class: "row-sub" }, "Quelle appli l'Island suit quand plusieurs jouent (Spotify, navigateur…).")),
+    select,
+  );
+}
+
+// ---------- Dock ----------
+const DOCK_FIELDS: { key: string; kind: "switch" | "range"; title: string; sub: string; min?: number; max?: number; step?: number; unit?: string }[] = [
+  { key: "iconSize", kind: "range", title: "Taille des icônes", sub: "40 px correspond au Dock du Mac.", min: 28, max: 72, step: 2, unit: "px" },
+  { key: "magnify", kind: "range", title: "Grossissement", sub: "Agrandissement magnétique sous la souris (0 = aucun).", min: 0, max: 120, step: 5, unit: "%" },
+  { key: "allScreens", kind: "switch", title: "Sur tous les écrans", sub: "Un Dock en bas de chaque écran (sinon : seulement l'écran principal)." },
+  { key: "autohide", kind: "switch", title: "Masquage automatique", sub: "Le Dock se cache ; touche le bas de l'écran pour le faire revenir." },
+  { key: "reserveSpace", kind: "switch", title: "Réserver la place", sub: "Les fenêtres agrandies s'arrêtent au-dessus du Dock." },
+  { key: "showRunning", kind: "switch", title: "Applis ouvertes", sub: "Affiche aussi les applis ouvertes non épinglées, après le séparateur." },
+  { key: "hideWindowsTaskbar", kind: "switch", title: "Remplacer la barre des tâches Windows", sub: "Le Dock prend sa place. Elle revient si le Dock est désactivé ou Sola OS fermé." },
+  { key: "bottomMargin", kind: "range", title: "Distance au bas de l'écran", sub: "", min: 0, max: 24, step: 1, unit: "px" },
+  { key: "bgOpacity", kind: "range", title: "Opacité du fond", sub: "Avec l'effet de verre : plus bas, plus de verre visible.", min: 0, max: 100, step: 5, unit: "%" },
+  { key: "glass", kind: "switch", title: "Liquid Glass", sub: "Effet de verre sur ce qu'il y a derrière. L'élément devient invisible dans les captures d'écran." },
+  { key: "captureVisible", kind: "switch", title: "Visible en capture et en stream", sub: "Apparaît dans les captures et les streams (Discord, OBS). Remplace le verre par un fond translucide." },
+  { key: "glassBlur", kind: "range", title: "Flou du verre", sub: "", min: 0, max: 1, step: 0.05, unit: "" },
+  { key: "glassRefraction", kind: "range", title: "Déformation des bords", sub: "Intensité de la déformation sur les bords.", min: 0, max: 1, step: 0.05, unit: "" },
+];
+
+function renderDock() {
+  const m = snap.modules.find((x) => x.id === "dock") as ModuleInfo<Record<string, number | boolean>> | undefined;
+  const box = $("dock-options");
+  if (!m) return box.replaceChildren();
+  const o = m.options;
+  const rows: HTMLElement[] = [
+    h("div", { class: "row" },
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Activer le Dock"), h("div", { class: "row-sub" }, "Barre d'applis en bas de l'écran.")),
+      switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div"))),
+    ),
+  ];
+  let pending: Record<string, unknown> = {};
+  let timer = 0;
+  const send = (patch: Record<string, unknown>) => {
+    Object.assign(pending, patch);
+    if (timer) return;
+    timer = window.setTimeout(() => {
+      const p = pending;
+      pending = {};
+      timer = 0;
+      void api.setModuleOptions("dock", p);
+    }, 40);
+  };
+  for (const f of DOCK_FIELDS) {
+    const text = h("div", { class: "row-text" }, h("div", { class: "row-title" }, f.title), ...(f.sub ? [h("div", { class: "row-sub" }, f.sub)] : []));
+    let control: HTMLElement;
+    if (f.kind === "switch") control = switchEl(Boolean(o[f.key]), (v) => send({ [f.key]: v }));
+    else {
+      const val = Number(o[f.key]);
+      const input = h("input", { type: "range", min: f.min, max: f.max, step: f.step, value: val }) as HTMLInputElement;
+      const out = h("output", {}, `${val} ${f.unit}`);
+      const fill = () => input.style.setProperty("--fill", `${((Number(input.value) - f.min!) / (f.max! - f.min!)) * 100}%`);
+      fill();
+      input.addEventListener("input", () => {
+        out.textContent = `${input.value} ${f.unit}`;
+        fill();
+        send({ [f.key]: Number(input.value) });
+      });
+      control = h("div", { class: "slider" }, input, out);
+    }
+    rows.push(h("div", { class: "row" }, text, control));
+  }
+  // Piles : dossiers à côté de la corbeille (clic = grille des fichiers récents, comme sur Mac).
+  const stacks = new Set((o.stacks as unknown as string[]) ?? []);
+  for (const [key, label] of [["downloads", "Téléchargements"], ["documents", "Documents"], ["desktop", "Bureau"], ["pictures", "Images"]]) {
+    rows.push(h("div", { class: "row" },
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, `Pile « ${label} »`), h("div", { class: "row-sub" }, "Dossier à côté de la corbeille : un clic affiche ses fichiers les plus récents.")),
+      switchEl(stacks.has(key), (v) => {
+        if (v) stacks.add(key);
+        else stacks.delete(key);
+        void api.setModuleOptions("dock", { stacks: [...stacks] });
+      })));
+  }
+  box.replaceChildren(...rows);
+}
+
+// ---------- Launcher ----------
+function renderLauncher() {
+  const m = snap.modules.find((x) => x.id === "launcher") as ModuleInfo<{ hotkey: string; webSearch: string; indexFiles: boolean }> | undefined;
+  const box = $("launcher-options");
+  if (!m) return box.replaceChildren();
+  const o = m.options;
+  const row = (title: string, sub: string, control: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)), control);
+
+  const hotkey = h("input", { class: "input", type: "text", value: o.hotkey, placeholder: "Alt+Space", maxlength: 40 }) as HTMLInputElement;
+  const saveKey = async () => {
+    const v = hotkey.value.trim() || "Alt+Space";
+    await api.setModuleOptions("launcher", { hotkey: v });
+    toast(`Raccourci : ${v}`);
+  };
+  hotkey.addEventListener("keydown", (e) => { if (e.key === "Enter") void saveKey(); });
+
+  const engine = h("select", { class: "select" }) as HTMLSelectElement;
+  for (const [v, label] of [["google", "Google"], ["bing", "Bing"], ["duckduckgo", "DuckDuckGo"]]) {
+    const op = h("option", { value: v }, label) as HTMLOptionElement;
+    op.selected = o.webSearch === v;
+    engine.append(op);
+  }
+  engine.addEventListener("change", () => void api.setModuleOptions("launcher", { webSearch: engine.value }));
+
+  box.replaceChildren(
+    row("Activer le Launcher", "Le raccourci ouvre la recherche sur l'écran où se trouve la souris.", switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
+    row("Raccourci", "Ex. Alt+Space, Ctrl+Space, Super+S. Entrée pour valider.", h("div", { class: "row-end" }, hotkey, h("button", { class: "btn", onclick: saveKey }, "Valider"))),
+    row("Recherche web", "Proposée en dernier résultat.", engine),
+    row("Chercher dans mes fichiers", "Bureau, Documents, Téléchargements, Images, Vidéos, Musique (noms seulement, sur ton PC).", switchEl(o.indexFiles, (v) => void api.setModuleOptions("launcher", { indexFiles: v }))),
+  );
+}
+
+// ---------- Barre des menus ----------
+function renderMenubar() {
+  const m = snap.modules.find((x) => x.id === "menubar") as ModuleInfo<{ allScreens: boolean; reserveSpace: boolean; opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean }> | undefined;
+  const box = $("menubar-options");
+  if (!m) return box.replaceChildren();
+  const o = m.options;
+  const set = (patch: Record<string, unknown>) => void api.setModuleOptions("menubar", patch);
+  const row = (title: string, sub: string, control: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)), control);
+  const op = h("input", { type: "range", min: 0, max: 1, step: 0.05, value: o.opacity }) as HTMLInputElement;
+  const out = h("output", {}, `${Math.round(o.opacity * 100)} %`);
+  op.addEventListener("input", () => { out.textContent = `${Math.round(Number(op.value) * 100)} %`; });
+  op.addEventListener("change", () => set({ opacity: Number(op.value) }));
+  box.replaceChildren(
+    row("Activer la barre des menus", "Une barre fine en haut de chaque écran. L'Island reste par-dessus, comme l'encoche d'un Mac.", switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
+    row("Sur tous les écrans", "Sinon, seulement sur l'écran principal.", switchEl(o.allScreens, (v) => set({ allScreens: v }))),
+    row("Réserver la place", "Les fenêtres agrandies commencent sous la barre au lieu de passer dessous.", switchEl(o.reserveSpace, (v) => set({ reserveSpace: v }))),
+    row("Opacité du fond", "0 % = transparente, 100 % = opaque.", h("div", { class: "slider" }, op, out)),
+    row("Afficher la date", "Ex. « mer. 3 déc. » avant l'heure.", switchEl(o.showDate, (v) => set({ showDate: v }))),
+    row("Afficher les secondes", "", switchEl(o.showSeconds, (v) => set({ showSeconds: v }))),
+    row("Pourcentage de batterie", "Sur les PC portables.", switchEl(o.showBatteryPercent, (v) => set({ showBatteryPercent: v }))),
+  );
+}
+
+// ---------- Coins actifs ----------
+const CORNER_ACTIONS: [string, string][] = [
+  ["none", "—"],
+  ["mission", "Toutes les fenêtres"],
+  ["desktop", "Bureau"],
+  ["launcher", "Launcher (recherche)"],
+  ["launchpad", "Launchpad (toutes les applis)"],
+  ["notifications", "Notifications"],
+  ["quick", "Réglages rapides"],
+  ["start", "Menu Démarrer"],
+  ["lock", "Verrouiller l'écran"],
+  ["screen_off", "Éteindre les écrans"],
+  ["settings", "Réglages de Sola OS"],
+];
+function renderCorners() {
+  const m = snap.modules.find((x) => x.id === "hotcorners") as ModuleInfo<Record<string, string>> | undefined;
+  if (!m) return;
+  $("corners-enable").replaceChildren(
+    h("div", { class: "row" },
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Activer les coins actifs"), h("div", { class: "row-sub" }, "Sur tous les écrans.")),
+      switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
+  );
+  const corner = (k: string, label: string) => {
+    const s = h("select", { class: "select" }) as HTMLSelectElement;
+    for (const [v, l] of CORNER_ACTIONS) {
+      const o = h("option", { value: v }, l) as HTMLOptionElement;
+      o.selected = (m.options[k] ?? "none") === v;
+      s.append(o);
+    }
+    s.addEventListener("change", () => void api.setModuleOptions("hotcorners", { [k]: s.value }));
+    const tryBtn = h("button", { class: "btn ghost", title: "Essayer cette action", onclick: () => s.value !== "none" && void invoke("hotcorner_try", { action: s.value }) }, "Essayer");
+    return h("div", { class: `corner ${k}` }, h("div", { class: "corner-label" }, label), h("div", { class: "row-end" }, s, tryBtn));
+  };
+  $("corners").replaceChildren(
+    corner("tl", "Haut à gauche"),
+    corner("tr", "Haut à droite"),
+    h("div", { class: "corner-screen" }, h("div", { class: "corner-dot tl" }), h("div", { class: "corner-dot tr" }), h("div", { class: "corner-dot bl" }), h("div", { class: "corner-dot br" })),
+    corner("bl", "Bas à gauche"),
+    corner("br", "Bas à droite"),
+  );
+}
+
+// ---------- Widgets ----------
+function renderWidgets() {
+  const m = snap.modules.find((x) => x.id === "widgets");
+  const box = $("widgets-options");
+  if (!m) return box.replaceChildren();
+  box.replaceChildren(
+    h("div", { class: "row" },
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Activer les widgets"), h("div", { class: "row-sub" }, "Horloge, météo, calendrier, système, notes, musique, batteries. La météo et l'agenda se règlent dans Island.")),
+      switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
+  );
+}
+
+// ---------- météo et agenda ----------
+function weatherRow(city: string) {
+  const input = h("input", { class: "input", type: "text", placeholder: "Ville (ex. Lyon)", value: city, maxlength: 80 }) as HTMLInputElement;
+  const save = async () => {
+    try {
+      const name = await api.weatherSetCity(input.value);
+      input.value = name;
+      toast(name ? `Météo : ${name}` : "Météo désactivée");
+    } catch (e) {
+      toast(String(e));
+    }
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") void save();
+  });
+  return h(
+    "div",
+    { class: "row" },
+    h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Météo"), h("div", { class: "row-sub" }, "Open-Meteo, gratuit et sans compte : seul le nom de la ville puis ses coordonnées sont envoyés.")),
+    h("div", { class: "row-end" }, input, h("button", { class: "btn", onclick: save }, "Valider")),
+  );
+}
+
+function calendarRow(url: string) {
+  // Lien secret : masqué à l'écran, stocké seulement dans la config locale.
+  const input = h("input", { class: "input", type: "password", placeholder: "https://… .ics", value: url, autocomplete: "off" }) as HTMLInputElement;
+  const save = async () => {
+    try {
+      await api.calendarSetUrl(input.value);
+      toast(input.value.trim() ? "Agenda enregistré, chargement…" : "Agenda retiré");
+    } catch (e) {
+      toast(String(e));
+    }
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") void save();
+  });
+  return h(
+    "div",
+    { class: "row" },
+    h(
+      "div",
+      { class: "row-text" },
+      h("div", { class: "row-title" }, "Agenda (lien iCal)"),
+      h("div", { class: "row-sub" }, "Google Agenda : Paramètres › ton agenda › « Adresse secrète au format iCal ». Outlook : calendrier publié (.ics). Alerte 5 min avant chaque événement."),
+    ),
+    h("div", { class: "row-end" }, input, h("button", { class: "btn", onclick: save }, "Enregistrer")),
+  );
+}
+
+// ---------- favoris ----------
+const UP = icon("caret-up");
+const DOWN = icon("caret-down");
+const DEL = icon("trash");
+
+async function renderFavorites() {
+  const box = $("favorites");
+  const items: Favorite[] = await api.favoritesList();
+  const rows: HTMLElement[] = [
+    h(
+      "div",
+      { class: "row" },
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Applis et jeux favoris"), h("div", { class: "row-sub" }, "Lancés d'un clic depuis l'onglet ★ de l'Island. Tu peux aussi déposer un .exe ou un raccourci sur l'Island quand cet onglet est ouvert.")),
+      h("button", { class: "btn", onclick: async () => {
+        const n = await api.favoritesPick();
+        if (n) toast(n === 1 ? "Favori ajouté" : `${n} favoris ajoutés`);
+      } }, "Ajouter…"),
+    ),
+  ];
+  items.forEach((f, i) => {
+    const icon = f.icon ? h("img", { src: convertFileSrc(f.icon), alt: "" }) : h("div", { class: "fph gen", html: genericApp() });
+    const name = h("input", { class: "input name", value: f.name, maxlength: 40, title: f.path }) as HTMLInputElement;
+    const commit = () => {
+      if (name.value.trim() && name.value.trim() !== f.name) void api.favoritesRename(f.id, name.value.trim());
+    };
+    name.addEventListener("change", commit);
+    name.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") name.blur();
+    });
+    rows.push(
+      h(
+        "div",
+        { class: "row fav-row" },
+        h("div", { class: "reminder-left" }, icon, h("div", { class: "row-text" }, name, h("div", { class: "row-sub mono" }, f.path))),
+        h(
+          "div",
+          { class: "row-end" },
+          h("button", { class: "icon-btn", title: "Monter", html: UP, disabled: i === 0, onclick: () => void api.favoritesMove(f.id, -1) }),
+          h("button", { class: "icon-btn", title: "Descendre", html: DOWN, disabled: i === items.length - 1, onclick: () => void api.favoritesMove(f.id, 1) }),
+          h("button", { class: "icon-btn", title: "Retirer", html: DEL, onclick: () => void api.favoritesRemove(f.id) }),
+        ),
+      ),
+    );
+  });
+  box.replaceChildren(...rows);
+}
+
+// ---------- rappels ----------
+const DAY_LETTERS = ["L", "M", "M", "J", "V", "S", "D"];
+const DAY_NAMES = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+
+function daysText(days: number[]) {
+  if (!days.length) return "Une seule fois";
+  if (days.length === 7) return "Tous les jours";
+  const s = [...days].sort().join(",");
+  if (s === "0,1,2,3,4") return "En semaine";
+  if (s === "5,6") return "Le week-end";
+  return [...days].sort().map((d) => DAY_NAMES[d]).join(" ");
+}
+
+let reminderDays: number[] = [];
+
+async function renderReminders() {
+  const box = $("reminders");
+  const data: TimersData = await api.timersState();
+  const rows: HTMLElement[] = [];
+
+  // Formulaire d'ajout.
+  const time = h("input", { class: "input", type: "time", value: "09:00" }) as HTMLInputElement;
+  const label = h("input", { class: "input grow", type: "text", placeholder: "Libellé (ex. Sport)", maxlength: 60 }) as HTMLInputElement;
+  const days = h("div", { class: "days" }, ...DAY_LETTERS.map((l, i) => {
+    const b = h("button", { class: `day${reminderDays.includes(i) ? " on" : ""}`, title: DAY_NAMES[i] }, l);
+    b.addEventListener("click", () => {
+      reminderDays = reminderDays.includes(i) ? reminderDays.filter((d) => d !== i) : [...reminderDays, i];
+      b.classList.toggle("on");
+    });
+    return b;
+  }));
+  const add = h("button", { class: "btn", onclick: async () => {
+    if (!time.value) return;
+    const r: Reminder = { id: `r${Date.now()}`, time: time.value, label: label.value.trim(), days: [...reminderDays].sort(), enabled: true };
+    await api.reminderSave(r);
+    reminderDays = [];
+    toast(`Rappel ajouté : ${r.time} · ${daysText(r.days)}`);
+  } }, "Ajouter");
+  rows.push(h("div", { class: "row reminder-form" }, time, label, days, add));
+
+  const sorted = [...data.reminders].sort((a, b) => a.time.localeCompare(b.time));
+  for (const r of sorted) {
+    const row = h(
+      "div",
+      { class: `row reminder-row${r.enabled ? "" : " off"}` },
+      h("div", { class: "reminder-left" },
+        h("span", { class: "reminder-time" }, r.time),
+        h("div", { class: "row-text" }, h("div", { class: "row-title" }, r.label || "Rappel"), h("div", { class: "row-sub" }, daysText(r.days))),
+      ),
+      h("div", { class: "row-end" },
+        switchEl(r.enabled, (v) => void api.reminderSave({ ...r, enabled: v })),
+        h("button", { class: "icon-btn", title: "Supprimer", html: icon("trash"), onclick: () => void api.reminderDelete(r.id) }),
+      ),
+    );
+    rows.push(row);
+  }
+  if (!sorted.length) {
+    rows.push(h("div", { class: "row" }, h("div", { class: "row-sub" }, "Aucun rappel. Choisis une heure, un libellé et (facultatif) des jours, puis « Ajouter ». Sans jour : une seule fois.")));
+  }
+  box.replaceChildren(...rows);
+}
+
+// Boutons de démonstration du moteur d'activités.
+function renderIslandTests(visible: boolean) {
+  const box = $("island-tests");
+  const demo = (label: string, run: () => void) =>
+    h("button", { class: "btn", disabled: !visible, onclick: run }, label);
+  box.replaceChildren(
+    h(
+      "div",
+      { class: "row" },
+      h(
+        "div",
+        { class: "row-text" },
+        h("div", { class: "row-title" }, "Essayer"),
+        h("div", { class: "row-sub" }, visible
+          ? "Affiche un exemple de chaque activité dans l'Island."
+          : "Active l'Island pour essayer."),
+      ),
+    ),
+    h(
+      "div",
+      { class: "row demo-row" },
+      demo("Notification", () =>
+        void api.islandPushActivity({ id: `demo-notif-${Date.now()}`, kind: "notification", title: "Léa", subtitle: "On se retrouve à 18 h ?", icon: "bell" })),
+      demo("Alerte", () =>
+        void api.islandPushActivity({ id: `demo-alert-${Date.now()}`, kind: "alert", title: "Réunion dans 5 minutes", subtitle: "Salle 204", icon: "calendar" })),
+      demo("Volume", () => {
+        [0.2, 0.35, 0.5, 0.65, 0.8].forEach((p, i) =>
+          setTimeout(() => void api.islandPushActivity({ id: "demo-volume", kind: "volume", title: `${Math.round(p * 100)} %`, progress: p }), i * 180));
+      }),
+      demo("Minuteur 10 s", () =>
+        void api.islandPushActivity({ id: "demo-timer", kind: "timer", title: "Minuteur", endsAt: Date.now() + 10_000, durationMs: 0 })),
+    ),
+  );
+}
+
+// ---------- NotchIsland ----------
+let notch: NotchStatus | null = null;
+
+function renderNotch() {
+  const box = $("notch-rows");
+  const m = snap?.modules.find((x) => x.id === "notchisland");
+  if (!m || !notch) return box.replaceChildren();
+  const s = notch;
+  const row = (title: string, sub: Node | string, control?: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)), ...(control ? [control] : []));
+
+  const state = h(
+    "span",
+    {},
+    h("span", { class: `status-dot${s.running ? " on" : s.stopped ? " err" : ""}` }),
+    s.running
+      ? "En cours d'exécution"
+      : !s.installed
+        ? "Non installé"
+        : s.stopped
+          ? "S'est arrêté tout seul (plantage ?) : l'Island de Sola a repris sa place."
+          : "Arrêté",
+  );
+  const rows: HTMLElement[] = [
+    row(
+      "État",
+      state,
+      s.stopped
+        ? h("button", { class: "btn", onclick: async () => {
+            try { await api.setModuleEnabled("notchisland", true); toast("Relance de NotchIsland…"); } catch (e) { toast(String(e)); }
+          } }, "Relancer")
+        : h("button", { class: "btn", disabled: !s.installed, onclick: async () => {
+            try { await api.notchOpenSettings(); } catch (e) { toast(String(e)); }
+          } }, "Réglages NotchIsland"),
+    ),
+    row("Emplacement", h("span", { class: "mono" }, s.exePath)),
+  ];
+
+  // Démarrage autonome : on ne le change que sur clic explicite de l'utilisateur.
+  const autoBtn = h("button", { class: s.ownAutostart ? "btn" : "btn ghost", onclick: async () => {
+    try {
+      const now = await api.notchSetOwnAutostart(!s.ownAutostart);
+      s.ownAutostart = now;
+      toast(now ? "Démarrage autonome de NotchIsland réactivé" : "NotchIsland ne démarre plus seul : Sola OS s'en charge");
+      renderNotch();
+    } catch (e) { toast(String(e)); }
+  } }, s.ownAutostart ? "Couper" : "Réactiver");
+  rows.push(
+    row(
+      "Démarrage autonome de NotchIsland",
+      s.ownAutostart
+        ? m.enabled
+          ? "NotchIsland se lance aussi tout seul avec Windows. Coupe-le pour que seul Sola OS le lance."
+          : "NotchIsland se lance tout seul avec Windows, même quand le moteur Sola est choisi : les deux Islands se chevauchent."
+        : m.enabled
+          ? "Coupé : c'est Sola OS qui lance NotchIsland."
+          : "Coupé. Attention : avec le moteur Sola, NotchIsland ne se lancera plus du tout au démarrage.",
+      autoBtn,
+    ),
+  );
+  box.replaceChildren(...rows);
+}
+
+async function refreshNotch() {
+  notch = await api.notchStatus();
+  renderNotch();
+}
+
+// ---------- général ----------
+function renderGeneral() {
+  const sw = $("sw-autostart");
+  sw.setAttribute("aria-checked", String(snap.autostart));
+  $("themes-dir").textContent = snap.themesDir;
+  $("version").textContent = `Sola OS ${snap.version}`;
+}
+
+function setupGeneral() {
+  const sw = $("sw-autostart");
+  sw.addEventListener("click", async () => {
+    const want = sw.getAttribute("aria-checked") !== "true";
+    sw.setAttribute("aria-checked", String(want));
+    try {
+      const ok = await api.setAutostart(want);
+      sw.setAttribute("aria-checked", String(ok));
+      toast(ok ? "Lancement au démarrage activé" : "Lancement au démarrage désactivé");
+    } catch (e) {
+      sw.setAttribute("aria-checked", String(!want));
+      toast(String(e));
+    }
+  });
+  $("btn-quit").addEventListener("click", () => void api.quit());
+  const upBtn = $("btn-update");
+  const upSub = $("update-sub");
+  let updateReady = false;
+  upBtn.addEventListener("click", async () => {
+    upBtn.setAttribute("disabled", "");
+    try {
+      if (updateReady) {
+        upSub.textContent = "Téléchargement et installation… Sola OS va redémarrer.";
+        await invoke("update_install");
+        return;
+      }
+      upSub.textContent = "Recherche en cours…";
+      const u = await invoke<{ configured: boolean; current: string; available: string | null; notes: string | null }>("update_check");
+      if (!u.configured) upSub.textContent = `Version ${u.current}. Les mises à jour seront actives dès que le dépôt GitHub sera branché.`;
+      else if (u.available) {
+        updateReady = true;
+        upSub.textContent = `Nouvelle version ${u.available} disponible (tu as la ${u.current}).${u.notes ? " " + u.notes : ""}`;
+        upBtn.textContent = "Mettre à jour";
+      } else upSub.textContent = `Sola OS est à jour (version ${u.current}).`;
+    } catch (e) {
+      upSub.textContent = `Vérification impossible : ${String(e)}`;
+    } finally {
+      upBtn.removeAttribute("disabled");
+    }
+  });
+  $("btn-log").addEventListener("click", () => void invoke("open_log").catch((e) => toast(String(e))));
+  $("btn-report").addEventListener("click", async () => {
+    try {
+      await invoke<string>("bug_report");
+      toast("Rapport créé dans Téléchargements");
+    } catch (e) {
+      toast(`Rapport impossible : ${String(e)}`);
+    }
+  });
+  $("btn-themes-folder").addEventListener("click", () => void api.openThemesFolder());
+  $("btn-theme-new").addEventListener("click", () => {
+    const base = currentTheme() ?? snap.themes[0];
+    if (base) editTheme({ ...base, name: "Mon thème", description: "" }, true);
+  });
+  const file = $("theme-file") as HTMLInputElement;
+  $("btn-theme-import").addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    file.value = "";
+    if (!f) return;
+    try {
+      const t = await readThemeFile(f);
+      await api.themeSave(t, true);
+      toast(`« ${t.name} » importé et appliqué`);
+      await refresh(false);
+    } catch (e) {
+      toast(`Import impossible : ${e instanceof Error ? e.message : String(e)}`);
+    }
+  });
+  $("btn-themes-reload").addEventListener("click", async () => {
+    await api.reloadThemes();
+    toast("Thèmes rechargés");
+  });
+  $("btn-min").addEventListener("click", () => void win.minimize());
+  $("btn-close").addEventListener("click", () => void win.close());
+}
+
+// ---------- cycle ----------
+async function refresh(full = true) {
+  snap = await api.snapshot();
+  renderModules();
+  void renderAccent();
+  renderThemes();
+  renderGeneral();
+  if (full) {
+    renderIsland();
+    renderDock();
+    renderLauncher();
+    renderWidgets();
+    renderMenubar();
+    renderCorners();
+  }
+  await refreshNotch();
+}
+
+async function main() {
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  await initTheme();
+  setupSearch(setupNav());
+  setupGeneral();
+  await refresh();
+  // Premier lancement : l'accueil en 3 étapes (une seule fois).
+  if (!welcomeDone()) showWelcome(snap, () => void refresh());
+  // Un changement venu d'ailleurs (tray, autre fenêtre) → on resynchronise.
+  await on(EVENTS.config, () => void refresh(true));
+  await on<TimersData>(EVENTS.timers, () => void renderReminders());
+  await on(EVENTS.favorites, () => void renderFavorites());
+  await on<NotchStatus>(EVENTS.notchStatus, (s) => {
+    notch = s;
+    renderNotch();
+    void api.snapshot().then((x) => { snap = x; renderModules(); });
+  });
+}
+
+void main();

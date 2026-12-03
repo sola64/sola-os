@@ -1,0 +1,697 @@
+/* Widgets de bureau façon macOS Sonoma : cartes en verre dépoli sur le fond d'écran. */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+.board {
+  position: fixed;
+  inset: 0;
+}
+
+/* ---------- carte ---------- */
+.w {
+  position: absolute;
+  border-radius: 22px;
+  overflow: hidden;
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 14px 40px -16px rgba(0, 0, 0, 0.55);
+  transition:
+    width var(--sola-dur-slow) var(--sola-ease-spring),
+    height var(--sola-dur-slow) var(--sola-ease-spring),
+    transform var(--sola-dur) var(--sola-ease-spring),
+    box-shadow var(--sola-dur) var(--sola-ease-out);
+  animation: w-in var(--sola-dur-slow) var(--sola-ease-out);
+}
+@keyframes w-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+/* Verre dépoli : le fond d'écran situé derrière la carte, flouté (comme sur Mac, sans capture). */
+.w::before {
+  content: "";
+  position: absolute;
+  inset: -40px;
+  background-image: var(--wp, none);
+  background-size: var(--bw) var(--bh);
+  background-position: calc(var(--bx) + 40px) calc(var(--by) + 40px);
+  background-repeat: no-repeat;
+  filter: blur(26px) saturate(1.7) brightness(0.92);
+}
+.w::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--sola-surface) calc(var(--w-tint, 0.42) * 100%), transparent);
+}
+.nowp .w::before {
+  display: none;
+}
+.nowp .w::after {
+  background: color-mix(in srgb, var(--sola-surface) 82%, transparent);
+}
+.w > .c {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+}
+
+/* ---------- mode édition ---------- */
+.dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sola-dur) ease;
+}
+.editing .dim {
+  opacity: 1;
+  pointer-events: auto;
+}
+.editing .w {
+  cursor: grab;
+}
+.editing .w.dragging {
+  cursor: grabbing;
+  z-index: 10;
+  transform: scale(1.04);
+  transition: width var(--sola-dur-slow) var(--sola-ease-spring), height var(--sola-dur-slow) var(--sola-ease-spring);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 30px 60px -18px rgba(0, 0, 0, 0.7);
+}
+.rm {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: none;
+  place-items: center;
+  background: rgba(70, 70, 76, 0.95);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.editing .rm {
+  display: grid;
+  animation: w-in var(--sola-dur) var(--sola-ease-spring);
+}
+.sizes {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(30, 30, 34, 0.9);
+}
+.editing .w:hover .sizes {
+  display: flex;
+}
+.sizes button {
+  width: 26px;
+  height: 22px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+}
+.sizes button.on {
+  background: var(--sola-accent);
+  color: #111;
+}
+
+.editbar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px; /* en bas, comme sur Mac : le haut du bureau (où sont les widgets) reste libre */
+  z-index: 20;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(30, 30, 34, 0.92);
+  box-shadow: 0 14px 40px -10px rgba(0, 0, 0, 0.6);
+  animation: w-in var(--sola-dur) var(--sola-ease-spring);
+}
+.eb {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: #eee;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+}
+.eb:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.eb.primary {
+  background: var(--sola-accent);
+  color: #111;
+}
+
+.gallery {
+  position: fixed;
+  left: 50%;
+  bottom: 80px;
+  z-index: 20;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(4, 150px);
+  gap: 10px;
+  padding: 14px;
+  border-radius: 20px;
+  background: rgba(30, 30, 34, 0.94);
+  box-shadow: 0 20px 60px -14px rgba(0, 0, 0, 0.7);
+  animation: w-in var(--sola-dur) var(--sola-ease-spring);
+}
+.gi {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px;
+  border-radius: 14px;
+  color: #eee;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  transition: background var(--sola-dur-fast) ease, transform var(--sola-dur) var(--sola-ease-spring);
+}
+.gi:hover {
+  background: rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+}
+.gi svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: var(--sola-accent);
+  color: var(--sola-accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- menu clic droit ---------- */
+.menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 200px;
+  padding: 5px;
+  border-radius: 11px;
+  background: rgba(36, 36, 40, 0.95);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 14px 40px -8px rgba(0, 0, 0, 0.65);
+  color: #ececec;
+  font-size: 13px;
+}
+.menu .mi {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+.menu .mi:hover {
+  background: var(--sola-accent);
+  color: #fff;
+}
+.menu .ms {
+  height: 1px;
+  margin: 4px 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ================= contenus ================= */
+.lbl {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.big {
+  font-size: 42px;
+  font-weight: 300;
+  letter-spacing: -1px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.muted {
+  opacity: 0.7;
+  font-size: 12.5px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+}
+.fill {
+  height: 100%;
+}
+.between {
+  justify-content: space-between;
+}
+
+/* Horloge analogique */
+.clock {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.clock svg {
+  width: 100%;
+  height: 100%;
+}
+.clock .face {
+  fill: rgba(255, 255, 255, 0.94);
+}
+.clock .tick {
+  stroke: #1c1c1e;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.clock .num {
+  fill: #1c1c1e;
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.clock .hh,
+.clock .mm {
+  stroke: #1c1c1e;
+  stroke-linecap: round;
+}
+.clock .ss {
+  stroke: var(--sola-accent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.clock .hub {
+  fill: var(--sola-accent);
+}
+
+/* Calendrier */
+.cal-head {
+  color: var(--sola-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px 0;
+  margin-top: 6px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cal-grid .dow {
+  opacity: 0.55;
+  font-size: 9.5px;
+}
+.cal-grid .d {
+  height: 17px;
+  line-height: 17px;
+  border-radius: 50%;
+}
+.cal-grid .d.out {
+  opacity: 0.3;
+}
+.cal-grid .d.today {
+  background: var(--sola-accent);
+  color: #111;
+}
+.ev {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 12.5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ev:first-child {
+  border-top: 0;
+}
+.ev i {
+  flex: none;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--sola-accent);
+}
+.ev b {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Météo */
+.wx-ico svg {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: #ffd36b;
+  color: #ffd36b;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.days {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.day svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: #ffd36b;
+  color: #ffd36b;
+  stroke-width: 1.6;
+}
+
+/* Système : anneaux */
+.rings {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: 100%;
+}
+.ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.ring svg {
+  width: 52px;
+  height: 52px;
+  transform: rotate(-90deg);
+}
+.ring circle {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.ring .bg {
+  stroke: rgba(255, 255, 255, 0.15);
+}
+.ring .fg {
+  transition: stroke-dashoffset 0.8s var(--sola-ease-out);
+}
+.ring .pct {
+  margin-top: -40px;
+  margin-bottom: 18px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Notes */
+.notes {
+  width: 100%;
+  height: calc(100% - 22px);
+  margin-top: 6px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+  user-select: text;
+}
+.notes::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* Musique */
+.art {
+  flex: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12) center / cover;
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.6);
+}
+.ctl {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.ctl button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.ctl button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.ctl svg {
+  width: 15px;
+  height: 15px;
+  fill: #fff;
+}
+.bar {
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Batteries */
+.bat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  padding: 5px 0 3px;
+}
+.bat .bt {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bat .bt b {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.bat .n {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bat .g {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.bat .g i {
+  display: block;
+  height: 100%;
+}
+
+/* Pochette absente : une note de musique au centre. */
+.art {
+  display: grid;
+  place-items: center;
+}
+.art .note {
+  width: 42%;
+  height: 42%;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* =====================================================================================
+   Widgets façon macOS Sonoma : contours fins, météo couleur du ciel, calendrier rouge.
+   ===================================================================================== */
+.w {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+    0 10px 30px -14px rgba(0, 0, 0, 0.5);
+}
+
+/* Météo : le fond prend la couleur du ciel. */
+.w[data-sky]::before {
+  display: none;
+}
+.w[data-sky="day"]::after {
+  background: linear-gradient(180deg, #2a76d2 0%, #5aa2ec 100%);
+}
+.w[data-sky="night"]::after {
+  background: linear-gradient(180deg, #0b1230 0%, #26346a 100%);
+}
+.w[data-sky="cloud"]::after {
+  background: linear-gradient(180deg, #4f6074 0%, #8193a8 100%);
+}
+.w[data-sky="rain"]::after {
+  background: linear-gradient(180deg, #334257 0%, #56667c 100%);
+}
+.w[data-sky="snow"]::after {
+  background: linear-gradient(180deg, #6f839c 0%, #a9b8cb 100%);
+}
+.w[data-sky] .muted {
+  opacity: 0.85;
+}
+.w[data-sky] .lbl {
+  opacity: 1;
+}
+.wx-g svg,
+.wx-ico .wx-g svg,
+.day .wx-g svg {
+  color: #fff;
+}
+.wx-g.sun svg {
+  color: #ffd60a;
+}
+.big {
+  font-weight: 300;
+}
+
+/* Calendrier : mois et jour en rouge, comme le widget Calendrier du Mac. */
+.cal-head {
+  color: #ff453a;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.cal-grid .d.today {
+  background: #ff453a;
+  color: #fff;
+}
+.ev i {
+  background: #ff453a;
+}
+
+/* Système : anneaux plus fins, étiquettes discrètes. */
+.ring circle {
+  stroke-width: 4;
+}
+.ring {
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+}
+.ring .pct {
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ---------- Thème clair : cartes claires, texte foncé (comme les widgets de macOS en mode clair) ---------- */
+[data-scheme="light"] .w {
+  color: var(--sola-text);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.08),
+    0 10px 30px -14px rgba(0, 0, 0, 0.25);
+}
+[data-scheme="light"] .w::before {
+  filter: blur(26px) saturate(1.5) brightness(1.15);
+}
+[data-scheme="light"] .w::after {
+  background: color-mix(in srgb, var(--sola-surface) 62%, transparent);
+}
+/* La météo garde son ciel coloré et son texte blanc. */
+[data-scheme="light"] .w[data-sky] {
+  color: #fff;
+}
+[data-scheme="light"] .ev {
+  border-top-color: rgba(0, 0, 0, 0.08);
+}
+[data-scheme="light"] .ring .bg {
+  stroke: rgba(0, 0, 0, 0.1);
+}
+[data-scheme="light"] .ring {
+  color: var(--sola-text-muted);
+}
+[data-scheme="light"] .ring .pct {
+  color: var(--sola-text);
+}
+[data-scheme="light"] .notes {
+  color: var(--sola-text);
+}
+[data-scheme="light"] .notes::placeholder {
+  color: var(--sola-text-muted);
+}
+[data-scheme="light"] .art {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+[data-scheme="light"] .ctl button {
+  color: var(--sola-text);
+}
+[data-scheme="light"] .ctl svg {
+  fill: currentColor;
+}
+[data-scheme="light"] .bar {
+  background: rgba(0, 0, 0, 0.1);
+}
+[data-scheme="light"] .bar i {
+  background: var(--sola-text);
+}
+[data-scheme="light"] .bat .g {
+  background: rgba(0, 0, 0, 0.08);
+}
+[data-scheme="light"] .clock .face {
+  fill: #fff;
+}
+/* Le ciel de la météo l'emporte sur le fond clair. */
+[data-scheme] .w[data-sky="day"]::after { background: linear-gradient(180deg, #2a76d2 0%, #5aa2ec 100%); }
+[data-scheme] .w[data-sky="night"]::after { background: linear-gradient(180deg, #0b1230 0%, #26346a 100%); }
+[data-scheme] .w[data-sky="cloud"]::after { background: linear-gradient(180deg, #4f6074 0%, #8193a8 100%); }
+[data-scheme] .w[data-sky="rain"]::after { background: linear-gradient(180deg, #334257 0%, #56667c 100%); }
+[data-scheme] .w[data-sky="snow"]::after { background: linear-gradient(180deg, #6f839c 0%, #a9b8cb 100%); }

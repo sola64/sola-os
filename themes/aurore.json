@@ -1,0 +1,40 @@
+{
+  "id": "aurore",
+  "name": "Bleu nuit",
+  "author": "Sola OS",
+  "description": "Bleu nuit, accent menthe.",
+  "colors": {
+    "window": "rgba(10, 14, 26, 0.6)",
+    "surface": "rgba(9, 13, 24, 0.93)",
+    "surfaceRaised": "rgba(140, 200, 255, 0.06)",
+    "surfaceHover": "rgba(140, 200, 255, 0.11)",
+    "border": "rgba(140, 200, 255, 0.12)",
+    "text": "#eaf4ff",
+    "textMuted": "rgba(234, 244, 255, 0.55)",
+    "accent": "#5ef2c2",
+    "accent2": "#a78bfa",
+    "danger": "#ff6b8b",
+    "shadow": "rgba(0, 4, 20, 0.6)"
+  },
+  "blur": {
+    "material": "acrylic",
+    "amount": 32
+  },
+  "radius": {
+    "small": 10,
+    "medium": 16,
+    "large": 26,
+    "island": 22
+  },
+  "animation": {
+    "speed": 0.9,
+    "stiffness": 300,
+    "damping": 30
+  },
+  "font": {
+    "family": "\"Segoe UI Variable Display\", \"Segoe UI\", system-ui, sans-serif",
+    "mono": "\"Cascadia Mono\", \"Consolas\", monospace",
+    "weight": 400,
+    "size": 13
+  }
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sola Dock</title>
+    <script type="module" src="./dock.ts"></script>
+  </head>
+  <body>
+    <!-- Liquid Glass : arrière-plan capturé + coque de verre, sous la barre -->
+    <div class="glass-root" id="glass-root" hidden>
+      <canvas class="glass-bg" id="glass-bg"></canvas>
+      <div class="glass-shell" id="glass-shell"></div>
+    </div>
+
+    <div class="dock-wrap" id="wrap">
+      <div class="dock" id="dock">
+        <div class="items" id="items"></div>
+      </div>
+    </div>
+
+    <div class="previews" id="previews" hidden></div>
+    <div class="tip" id="tip"></div>
+    <div class="menu" id="menu" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,177 @@
+/* Launchpad façon macOS : fond d'écran flouté, grille d'applis par pages. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  background: transparent;
+  font-family: var(--sola-font);
+  color: #fff;
+}
+
+/* Fond : le fond d'écran flouté et assombri (ou un voile si on ne le trouve pas). */
+.bg {
+  position: fixed;
+  inset: -60px;
+  background: rgba(20, 20, 28, 0.55) var(--wp, none) center / cover no-repeat;
+  filter: blur(40px) saturate(1.4) brightness(0.6);
+  opacity: 0;
+  transition: opacity calc(220ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.nowp .bg {
+  background: rgba(12, 12, 18, 0.82);
+  filter: none;
+}
+.open .bg {
+  opacity: 1;
+}
+
+.lp {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 7vh 0 4vh;
+  opacity: 0;
+  transform: scale(1.08);
+  transition:
+    opacity calc(220ms / var(--sola-speed)) var(--sola-ease-out),
+    transform calc(300ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.open .lp {
+  opacity: 1;
+  transform: none;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 240px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+}
+.search svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+.search input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.viewport {
+  flex: 1;
+  width: 100%;
+  overflow: hidden;
+  margin-top: 5vh;
+}
+.pages {
+  display: flex;
+  height: 100%;
+  transition: transform calc(420ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.page {
+  flex: none;
+  width: 100vw;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 12vw;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  align-items: start;
+  justify-items: center;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 112px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: default;
+}
+.app .ico {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  transition: transform calc(160ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.app .ico img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
+  -webkit-user-drag: none;
+}
+.app .ico.letter {
+  background: linear-gradient(160deg, #6e6e78, #3a3a42);
+  font-size: 30px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+}
+.app:active .ico {
+  transform: scale(0.92);
+  filter: brightness(0.75);
+}
+.app.sel .ico {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55);
+}
+.app span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.dots {
+  display: flex;
+  gap: 9px;
+  height: 20px;
+  align-items: center;
+}
+.dots button {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+}
+.dots button.on {
+  background: #fff;
+}
+
+.empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 15px;
+}

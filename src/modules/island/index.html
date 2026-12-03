@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sola Island</title>
+    <script type="module" src="./island.ts"></script>
+  </head>
+  <body>
+    <!-- Liquid Glass : racine de la bibliothèque (arrière-plan capturé + coque de verre), sous l'Island -->
+    <div class="glass-root" id="glass-root" hidden>
+      <canvas class="glass-bg" id="glass-bg"></canvas>
+      <div class="glass-shell" id="glass-shell"></div>
+    </div>
+
+    <div class="stage">
+      <div id="island" class="island" role="status" aria-live="polite">
+        <!-- Points caméra (vert) / micro (orange), comme sur iPhone -->
+        <div class="pdots" id="pdots"><i class="cam" id="dot-cam"></i><i class="mic" id="dot-mic"></i></div>
+
+        <!-- Compacte : horloge (par défaut) -->
+        <div class="layer compact clock-layer">
+          <span class="pulse"></span>
+          <span class="c-time" id="c-time">--:--</span>
+        </div>
+
+        <!-- Compacte : activité (notification, alerte, volume, minuteur…) -->
+        <div class="layer compact act-layer" id="act">
+          <span class="a-icon" id="a-icon"></span>
+          <span class="a-text">
+            <span class="a-title" id="a-title"></span>
+            <span class="a-sub" id="a-sub"></span>
+          </span>
+          <span class="a-trail" id="a-trail"></span>
+        </div>
+
+        <!-- Agrandie : onglets -->
+        <div class="layer expanded" id="exp">
+          <div class="pages">
+            <section class="page show" data-tab="today">
+              <div class="today-top">
+              <div class="info">
+                <div class="big">
+                  <span class="hm" id="e-hm">--:--</span><span class="sec" id="e-sec">--</span
+                  ><span class="ampm" id="e-ampm"></span>
+                </div>
+                <div class="date" id="e-date"></div>
+              </div>
+              <button class="tnp" id="t-np" hidden title="Musique">
+                <span class="tnp-art" id="t-np-art"></span>
+                <span class="tnp-text"><b id="t-np-title"></b><small id="t-np-artist"></small></span>
+              </button>
+              </div>
+              <div class="today-bottom">
+                <div class="wx" id="wx"></div>
+                <div class="agenda" id="agenda"></div>
+              </div>
+            </section>
+
+            <section class="page music-page" data-tab="music">
+              <div class="m-viz" id="m-viz"></div>
+              <button class="m-kara" id="m-kara" title="Paroles en plein écran">
+                <svg data-icon="playlist"></svg>
+              </button>
+              <div class="m-art" id="m-art"></div>
+              <div class="m-main">
+                <div class="m-title" id="m-title">Rien en lecture</div>
+                <div class="m-artist" id="m-artist"></div>
+                <div class="m-lyric" id="m-lyric"></div>
+                <div class="m-progress" id="m-progress"><i id="m-bar"></i></div>
+                <div class="m-times"><span id="m-pos">0:00</span><span id="m-app"></span><span id="m-dur">0:00</span></div>
+              </div>
+              <div class="m-controls">
+                <button class="m-btn" id="m-prev" aria-label="Précédent"><svg data-icon="prev"></svg></button>
+                <button class="m-btn big" id="m-toggle" aria-label="Lecture / pause"></button>
+                <button class="m-btn" id="m-next" aria-label="Suivant"><svg data-icon="next"></svg></button>
+              </div>
+            </section>
+
+            <section class="page timer-page" data-tab="timer">
+              <div class="t-running" id="t-running">
+                <div class="t-left" id="t-left">0:00</div>
+                <div class="t-label" id="t-label">Minuteur</div>
+                <div class="t-bar"><i id="t-bar"></i></div>
+                <div class="t-actions">
+                  <button class="chip" data-add="60000">+1 min</button>
+                  <button class="chip" data-add="300000">+5 min</button>
+                  <button class="chip danger" id="t-cancel">Annuler</button>
+                </div>
+              </div>
+              <div class="t-idle" id="t-idle">
+                <div class="t-presets" id="t-presets"></div>
+              </div>
+              <div class="t-next" id="t-next"></div>
+            </section>
+
+            <section class="page clip-page" data-tab="clip">
+              <div class="clip-head">
+                <input class="clip-search" id="clip-search" type="text" placeholder="Rechercher…" spellcheck="false" />
+                <div class="clip-filters" id="clip-filters">
+                  <button class="cf active" data-kind="all">Tout</button>
+                  <button class="cf" data-kind="text">Texte</button>
+                  <button class="cf" data-kind="image">Images</button>
+                  <button class="cf" data-kind="link">Liens</button>
+                </div>
+              </div>
+              <div class="clip-list" id="clip-list"></div>
+            </section>
+
+            <section class="page shelf-page" data-tab="shelf">
+              <div class="feed-head">
+                <span id="shelf-hint">Étagère</span>
+                <button class="feed-clear" id="shelf-clear">Vider</button>
+              </div>
+              <div class="shelf-grid" id="shelf-grid"></div>
+            </section>
+
+            <section class="page devices-page" data-tab="devices">
+              <div class="feed-head"><span>Appareils</span></div>
+              <div class="dev-list" id="dev-list"></div>
+            </section>
+
+            <section class="page fav-page" data-tab="fav">
+              <div class="feed-head">
+                <span>Favoris</span>
+                <button class="feed-clear" id="fav-add">Ajouter…</button>
+              </div>
+              <div class="fav-grid" id="fav-grid"></div>
+            </section>
+
+            <section class="page feed-page" data-tab="feed">
+              <div class="feed-head">
+                <span>Activité récente</span>
+                <button class="feed-clear" id="feed-clear">Effacer</button>
+              </div>
+              <div class="feed" id="feed"></div>
+            </section>
+          </div>
+
+          <nav class="tabbar" id="tabbar">
+            <span class="tab-ind" id="tab-ind"></span>
+            <button class="tab active" data-tab="today">
+              <svg data-icon="sun"></svg>
+              <span>Aujourd'hui</span>
+            </button>
+            <button class="tab" data-tab="fav">
+              <svg data-icon="star"></svg>
+              <span>Favoris</span>
+            </button>
+            <button class="tab" data-tab="music">
+              <svg data-icon="music"></svg>
+              <span>Musique</span>
+            </button>
+            <button class="tab" data-tab="timer">
+              <svg data-icon="timer"></svg>
+              <span>Minuteur</span>
+            </button>
+            <button class="tab" data-tab="clip">
+              <svg data-icon="clipboard"></svg>
+              <span>Presse-papiers</span>
+            </button>
+            <button class="tab" data-tab="shelf">
+              <svg data-icon="tray"></svg>
+              <span>Étagère</span>
+            </button>
+            <button class="tab" data-tab="devices">
+              <svg data-icon="battery"></svg>
+              <span>Appareils</span>
+            </button>
+            <button class="tab" data-tab="feed">
+              <svg data-icon="bell"></svg>
+              <span>Activité</span>
+              <b class="tab-count" id="feed-count"></b>
+            </button>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

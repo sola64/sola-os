@@ -1,0 +1,726 @@
+// Barre des menus façon macOS + Centre de contrôle.
+import "../../styles/base.css";
+import "./menubar.css";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type MusicState } from "../../core/api";
+import { initTheme } from "../../core/theme";
+import { hydrateIcons, icon } from "../../core/icons";
+import { describe } from "../island/panels";
+import type { CalendarEvent, Weather } from "../../core/api";
+
+hydrateIcons();
+
+interface Options { opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean }
+interface Active { name: string; exe: string; hwnd: string }
+interface Status {
+  battery: { percent: number; charging: boolean; saver: boolean } | null;
+  net: { kind: "wifi" | "ethernet" | "none"; name: string; bars: number };
+  wifi: boolean | null;
+  bluetooth: boolean | null;
+  dark: boolean;
+  dnd: boolean;
+}
+interface Volume { level: number; muted: boolean }
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const bar = $("bar");
+const menu = $("menu");
+const cc = $("cc");
+const nc = $("nc");
+
+let opts: Options = { opacity: 0.55, showDate: true, showSeconds: false, showBatteryPercent: true };
+let active: Active = { name: "Bureau", exe: "", hwnd: "" };
+let status: Status | null = null;
+let volume: Volume = { level: 0.5, muted: false };
+let music: MusicState | null = null;
+let openKind: string | null = null;
+
+// ---------------------------------------------------------------- icônes
+
+const WIFI = (bars: number) =>
+  icon(bars >= 4 ? "wifi-high" : bars === 3 ? "wifi-medium" : bars === 2 ? "wifi-low" : "wifi-none");
+const ETHERNET = icon("ethernet");
+const NO_NET = icon("wifi-slash");
+const SPEAKER = (v: Volume) =>
+  icon(v.muted || v.level === 0 ? "speaker-x" : v.level < 0.34 ? "speaker-none" : v.level < 0.67 ? "speaker-low" : "speaker-high");
+const PLAY = icon("play");
+const PAUSE = icon("pause");
+const NOTE = icon("note");
+
+// ---------------------------------------------------------------- zones cliquables
+
+function sendRects() {
+  const rects = [{ x: 0, y: 0, w: window.innerWidth, h: 28 }];
+  for (const el of [menu, sub, cc, nc]) {
+    if (el.hidden) continue;
+    const r = el.getBoundingClientRect();
+    rects.push({ x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8 });
+  }
+  void invoke("menubar_set_rects", { label: WINDOW_LABEL, rects });
+}
+
+// La fenêtre ne fait que la hauteur de la barre ; elle s'agrandit seulement pendant qu'un menu est ouvert.
+const BAR_H = 28;
+const OPEN_H = 620;
+let winH = BAR_H;
+async function setWinHeight(h: number) {
+  if (h === winH) return;
+  winH = h;
+  await invoke("menubar_set_height", { label: WINDOW_LABEL, height: h }).catch(() => {});
+}
+
+function closeAll() {
+  void setWinHeight(BAR_H);
+  hidePanels();
+}
+
+/** Cache menus et panneaux sans changer la hauteur de la fenêtre. */
+function hidePanels() {
+  menu.hidden = true;
+  sub.hidden = true;
+  cc.hidden = true;
+  nc.hidden = true;
+  openKind = null;
+  document.querySelectorAll(".item.open").forEach((e) => e.classList.remove("open"));
+  sendRects();
+}
+
+// ---------------------------------------------------------------- menus
+
+type Item =
+  | { label: string; kbd?: string; run?: () => void; off?: boolean; checked?: boolean; children?: Item[] }
+  | "sep"
+  | { head: string };
+
+// Sous-menu (ouvert au survol d'un élément « › », comme sur Mac).
+const sub = document.createElement("div");
+sub.className = "menu sub";
+sub.hidden = true;
+document.body.append(sub);
+
+/** Remplit un menu ; une colonne de coches à gauche s'il y en a au moins une. */
+function fillMenu(box: HTMLElement, items: Item[], level: number) {
+  const hasCk = items.some((it) => typeof it === "object" && "label" in it && it.checked !== undefined);
+  box.classList.toggle("has-ck", hasCk);
+  box.replaceChildren(
+    ...items.map((it) => {
+      const d = document.createElement("div");
+      if (it === "sep") d.className = "ms";
+      else if ("head" in it) {
+        d.className = "mh";
+        d.textContent = it.head;
+      } else {
+        d.className = `mi${it.off ? " off" : ""}${it.children?.length ? " parent" : ""}`;
+        if (hasCk) {
+          const ck = document.createElement("i");
+          ck.className = "ck";
+          ck.textContent = it.checked ? "✓" : "";
+          d.append(ck);
+        }
+        const s = document.createElement("span");
+        s.textContent = it.label;
+        d.append(s);
+        if (it.children?.length) {
+          const a = document.createElement("kbd");
+          a.className = "arrow";
+          a.textContent = "›";
+          d.append(a);
+        } else if (it.kbd) {
+          const k = document.createElement("kbd");
+          k.textContent = it.kbd;
+          d.append(k);
+        }
+        d.addEventListener("mouseenter", () => {
+          if (level > 0) return;
+          if (it.children?.length) openSub(d, it.children);
+          else {
+            sub.hidden = true;
+            menu.querySelectorAll(".mi.sub-open").forEach((e) => e.classList.remove("sub-open"));
+          }
+        });
+        d.addEventListener("click", () => {
+          if (it.children?.length) return;
+          closeAll();
+          it.run?.();
+        });
+      }
+      return d;
+    }),
+  );
+}
+
+function openSub(anchor: HTMLElement, items: Item[]) {
+  menu.querySelectorAll(".mi.sub-open").forEach((e) => e.classList.remove("sub-open"));
+  anchor.classList.add("sub-open");
+  fillMenu(sub, items, 1);
+  sub.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const left = r.right + 2 + sub.offsetWidth > window.innerWidth ? r.left - sub.offsetWidth - 2 : r.right + 2;
+  sub.style.left = `${left}px`;
+  sub.style.top = `${Math.max(30, Math.min(r.top - 5, window.innerHeight - sub.offsetHeight - 8))}px`;
+  sendRects();
+}
+
+async function openMenu(kind: string, anchor: HTMLElement, items: Item[]) {
+  if (openKind === kind) return closeAll();
+  // Survol d'un titre à l'autre : on garde la fenêtre agrandie (pas de clignotement).
+  hidePanels();
+  await setWinHeight(OPEN_H);
+  openKind = kind;
+  anchor.classList.add("open");
+  fillMenu(menu, items, 0);
+  menu.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  menu.style.left = `${Math.min(r.left, window.innerWidth - menu.offsetWidth - 6)}px`;
+  sendRects();
+}
+
+const open = (target: string) => void invoke("launcher_open", { target }).catch(() => {});
+
+function confirmPower(action: string, question: string) {
+  if (confirm(question)) void invoke("power_action", { action });
+}
+
+$("logo").addEventListener("click", (e) =>
+  openMenu("logo", e.currentTarget as HTMLElement, [
+    { label: "À propos de ce PC", run: () => open("ms-settings:about") },
+    "sep",
+    { label: "Réglages de Sola OS…", run: () => void api.openSettings() },
+    { label: "Paramètres Windows…", kbd: "⊞ I", run: () => open("ms-settings:") },
+    { label: "Microsoft Store…", run: () => open("ms-windows-store:") },
+    "sep",
+    { label: "Forcer à quitter…", kbd: "Ctrl ⇧ Échap", run: () => open("taskmgr.exe") },
+    "sep",
+    { label: "Suspendre l'activité", run: () => confirmPower("sleep", "Mettre le PC en veille ?") },
+    { label: "Redémarrer…", run: () => confirmPower("restart", "Redémarrer le PC maintenant ? Les documents non enregistrés seront perdus.") },
+    { label: "Éteindre…", run: () => confirmPower("shutdown", "Éteindre le PC maintenant ? Les documents non enregistrés seront perdus.") },
+    "sep",
+    { label: "Verrouiller l'écran", kbd: "⊞ L", run: () => void invoke("power_action", { action: "lock" }) },
+    { label: "Fermer la session…", run: () => confirmPower("logout", "Fermer la session ? Les applis ouvertes seront fermées.") },
+  ]),
+);
+
+$("app").addEventListener("click", (e) => {
+  const has = !!active.hwnd;
+  const act = (a: string) => () => void invoke("menubar_app_action", { action: a }).catch(() => {});
+  openMenu("app", e.currentTarget as HTMLElement, [
+    { head: active.name },
+    { label: `Masquer ${active.name}`, run: act("hide"), off: !has },
+    { label: "Fermer la fenêtre", kbd: "Alt F4", run: act("close"), off: !has },
+    { label: `Quitter ${active.name}`, run: act("quit"), off: !active.exe },
+    "sep",
+    { label: "Afficher dans l'Explorateur", run: act("reveal"), off: !active.exe },
+    "sep",
+    { label: "Afficher le bureau", kbd: "⊞ D", run: () => void invoke("shell_action", { name: "desktop" }) },
+  ]);
+});
+
+$("net").addEventListener("click", (e) => {
+  const n = status?.net;
+  openMenu("net", e.currentTarget as HTMLElement, [
+    { head: n?.kind === "wifi" ? "Wi-Fi" : n?.kind === "ethernet" ? "Ethernet" : "Réseau" },
+    { label: n && n.kind !== "none" ? `Connecté : ${n.name || "réseau"}` : "Pas de connexion", off: true },
+    "sep",
+    { label: "Réglages réseau…", run: () => open("ms-settings:network") },
+  ]);
+});
+
+$("battery").addEventListener("click", (e) => {
+  const b = status?.battery;
+  openMenu("battery", e.currentTarget as HTMLElement, [
+    { head: "Batterie" },
+    { label: b ? `${b.percent} %${b.charging ? " · en charge" : ""}${b.saver ? " · économie" : ""}` : "—", off: true },
+    "sep",
+    { label: "Réglages de la batterie…", run: () => open("ms-settings:batterysaver") },
+  ]);
+});
+
+// ---------------------------------------------------------------- mise à jour de Sola OS
+
+let updateVersion: string | null = null;
+let updateLater = false;
+function renderUpdate() {
+  $("upd").hidden = !updateVersion || updateLater;
+}
+$("upd").addEventListener("click", (e) =>
+  openMenu("upd", e.currentTarget as HTMLElement, [
+    { head: `Sola OS ${updateVersion ?? ""} est disponible` },
+    {
+      label: "Installer et redémarrer",
+      run: () => {
+        const b = $("upd");
+        b.querySelector("span")!.textContent = "Installation…";
+        b.setAttribute("disabled", "");
+        void invoke("update_install").catch(() => {
+          b.querySelector("span")!.textContent = "Mettre à jour";
+          b.removeAttribute("disabled");
+        });
+      },
+    },
+    { label: "Plus tard", run: () => { updateLater = true; renderUpdate(); } },
+  ]),
+);
+
+$("vol").addEventListener("click", () => toggleCC());
+$("cc-btn").addEventListener("click", () => toggleCC());
+$("clock").addEventListener("click", () => void toggleNC());
+$("nc-win").addEventListener("click", () => {
+  closeAll();
+  void invoke("shell_action", { name: "notifications" });
+});
+$("nc-clear").addEventListener("click", () => {
+  notifs = [];
+  renderNC();
+  void invoke("notif_center_remove", { id: null });
+});
+$("music").addEventListener("click", () => toggleCC());
+
+// Clic ailleurs (la fenêtre perd le focus) ou Échap : on referme.
+window.addEventListener("blur", () => closeAll());
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAll(); });
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---------------------------------------------------------------- Centre de notifications
+
+interface CenterItem { id: number; app: string; title: string; body: string; at: number; image: string | null }
+let notifs: CenterItem[] = [];
+
+async function toggleNC() {
+  if (openKind === "nc") return closeAll();
+  closeAll();
+  // Panneau sur toute la hauteur de l'écran, collé à droite (comme sur Mac).
+  await setWinHeight(Math.max(OPEN_H, window.screen.height));
+  openKind = "nc";
+  $("clock").classList.add("open");
+  nc.hidden = false;
+  renderNC();
+  sendRects();
+  notifs = await invoke<CenterItem[]>("notif_center_list").catch(() => notifs);
+  renderNC();
+  void renderNCWidgets();
+}
+
+const timeAgo = (at: number) => {
+  const m = Math.round((Date.now() - at) / 60000);
+  if (m < 1) return "maintenant";
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `il y a ${h} h`;
+  return new Date(at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+};
+
+function renderNC() {
+  if (nc.hidden) return;
+  const list = $("nc-list");
+  $("nc-clear").hidden = notifs.length === 0;
+  if (!notifs.length) {
+    list.innerHTML = `<div class="nc-empty">${icon("bell")}<span>Aucune notification</span></div>`;
+    sendRects();
+    return;
+  }
+  // Regroupées par appli, la plus récente en premier (comme sur Mac).
+  const groups = new Map<string, CenterItem[]>();
+  for (const n of notifs) groups.set(n.app, [...(groups.get(n.app) ?? []), n]);
+  list.replaceChildren(
+    ...[...groups.entries()].map(([app, items]) => {
+      const g = document.createElement("div");
+      g.className = "nc-group";
+      const head = document.createElement("div");
+      head.className = "nc-app";
+      head.textContent = app;
+      if (items.length > 1) {
+        const c = document.createElement("span");
+        c.textContent = String(items.length);
+        head.append(c);
+      }
+      g.append(head);
+      for (const n of items.slice(0, 4)) {
+        const card = document.createElement("div");
+        card.className = "nc-card";
+        const ic = document.createElement("span");
+        ic.className = "nc-ico";
+        if (n.image) ic.style.backgroundImage = `url("${n.image}")`;
+        else ic.innerHTML = icon("bell");
+        const tx = document.createElement("div");
+        tx.className = "nc-text";
+        const top = document.createElement("div");
+        top.className = "nc-top";
+        const b = document.createElement("b");
+        b.textContent = n.title;
+        const time = document.createElement("time");
+        time.textContent = timeAgo(n.at);
+        top.append(b, time);
+        const body = document.createElement("p");
+        body.textContent = n.body;
+        tx.append(top);
+        if (n.body) tx.append(body);
+        const x = document.createElement("button");
+        x.className = "nc-x";
+        x.title = "Effacer";
+        x.innerHTML = icon("plus");
+        x.addEventListener("click", (e) => {
+          e.stopPropagation();
+          notifs = notifs.filter((o) => o.id !== n.id);
+          renderNC();
+          void invoke("notif_center_remove", { id: n.id });
+        });
+        card.append(ic, tx, x);
+        g.append(card);
+      }
+      return g;
+    }),
+  );
+  sendRects();
+}
+
+async function renderNCWidgets() {
+  const [w, evs] = await Promise.all([
+    api.weatherState().catch(() => null as Weather | null),
+    api.calendarEvents().catch(() => [] as CalendarEvent[]),
+  ]);
+  const wx = $("nc-wx");
+  wx.hidden = !w;
+  if (w) {
+    const d = describe(w.code, w.isDay);
+    const today = w.days[0];
+    wx.innerHTML = `<div class="wx-top"><div><small></small><b>${Math.round(w.temperature)}°</b></div><span class="wx-ico">${d.svg}</span></div><small class="wx-sub"></small>`;
+    wx.querySelector(".wx-top small")!.textContent = w.place.split(",")[0];
+    // Libellé et températures sur deux lignes (textes à nous : pas de contenu extérieur).
+    wx.querySelector(".wx-sub")!.innerHTML = `${d.label}${today ? `<br>Max. ${Math.round(today.max)}° Min. ${Math.round(today.min)}°` : ""}`;
+  }
+  const cal = $("nc-cal");
+  const now = new Date();
+  const head = `<div class="cal-head"><small>${now.toLocaleDateString("fr-FR", { weekday: "long" })}</small><b>${now.getDate()}</b></div>`;
+  const upcoming = evs.filter((e) => e.end > Date.now()).slice(0, 3);
+  cal.innerHTML = head + '<div class="cal-list"></div>';
+  const cl = cal.querySelector(".cal-list")!;
+  if (!upcoming.length) {
+    cl.innerHTML = '<small class="cal-none">Rien de prévu</small>';
+  } else {
+    for (const e of upcoming) {
+      const row = document.createElement("div");
+      row.className = "cal-ev";
+      const s = new Date(e.start);
+      const when = e.allDay ? "Journée" : s.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      row.innerHTML = '<i></i><span></span><time></time>';
+      row.querySelector("span")!.textContent = e.title;
+      row.querySelector("time")!.textContent = when;
+      cl.append(row);
+    }
+  }
+  sendRects();
+}
+
+// ---------------------------------------------------------------- Centre de contrôle
+
+let brightTimer = 0;
+let volTimer = 0;
+
+async function toggleCC() {
+  if (openKind === "cc") return closeAll();
+  closeAll();
+  await setWinHeight(OPEN_H);
+  openKind = "cc";
+  $("cc-btn").classList.add("open");
+  cc.hidden = false;
+  cc.style.left = `${window.innerWidth - cc.offsetWidth - 8}px`;
+  renderCC();
+  sendRects();
+  // Luminosité (lent à lire : jusqu'à 1 s) puis état frais.
+  const b = await invoke<number | null>("brightness_get").catch(() => null);
+  $("bright-tile").hidden = b == null;
+  if (b != null) setRange($("bright") as HTMLInputElement, b);
+  status = await invoke<Status>("status_get");
+  renderStatus();
+  renderCC();
+  sendRects();
+}
+
+function setRange(i: HTMLInputElement, v: number) {
+  i.value = String(Math.round(v));
+  i.style.setProperty("--v", `${v}%`);
+}
+
+function setToggle(id: string, on: boolean | null, sub: string) {
+  const el = $(id);
+  el.classList.toggle("on", !!on);
+  el.classList.toggle("na", on == null);
+  const s = el.querySelector("small");
+  if (s) s.textContent = sub;
+}
+
+function renderCC() {
+  if (cc.hidden) return;
+  const s = status;
+  const wifiSub = s?.wifi == null ? "Indisponible" : !s.wifi ? "Désactivé" : s.net.kind === "wifi" ? s.net.name || "Connecté" : "Non connecté";
+  setToggle("t-wifi", s?.wifi ?? null, wifiSub);
+  setToggle("t-bt", s?.bluetooth ?? null, s?.bluetooth == null ? "Indisponible" : s.bluetooth ? "Activé" : "Désactivé");
+  setToggle("t-dnd", s?.dnd ?? false, s?.dnd ? "Activé" : "Désactivé");
+  setToggle("t-dark", s?.dark ?? true, s?.dark ? "Activé" : "Désactivé");
+  const vi = $("volume") as HTMLInputElement;
+  if (document.activeElement !== vi) setRange(vi, volume.muted ? 0 : volume.level * 100);
+  $("mute").innerHTML = SPEAKER(volume);
+  renderNowPlaying();
+}
+
+function renderNowPlaying() {
+  const has = !!music?.hasSession && !!(music.title || music.artist);
+  $("np").hidden = !has;
+  if (!has || !music) return;
+  $("np-title").textContent = music.title || music.appName;
+  $("np-artist").textContent = music.artist;
+  $("np-play").innerHTML = music.playing ? PAUSE : PLAY;
+}
+
+async function toggleRadio(kind: "wifi" | "bluetooth") {
+  const cur = kind === "wifi" ? status?.wifi : status?.bluetooth;
+  if (cur == null) return;
+  try {
+    await invoke("radio_set", { kind, on: !cur });
+    if (status) (kind === "wifi" ? (status.wifi = !cur) : (status.bluetooth = !cur));
+    renderCC();
+  } catch (e) {
+    alert(String(e));
+  }
+}
+
+$("t-wifi").addEventListener("click", () => void toggleRadio("wifi"));
+$("t-bt").addEventListener("click", () => void toggleRadio("bluetooth"));
+$("t-quick").addEventListener("click", () => { closeAll(); void invoke("shell_action", { name: "quick" }); });
+$("t-dnd").addEventListener("click", () => {
+  const on = !status?.dnd;
+  if (status) status.dnd = on;
+  renderCC();
+  void invoke("dnd_set", { on });
+});
+$("t-dark").addEventListener("click", () => {
+  const on = !status?.dark;
+  if (status) status.dark = on;
+  renderCC();
+  void invoke("dark_set", { on });
+});
+($("bright") as HTMLInputElement).addEventListener("input", (e) => {
+  const i = e.target as HTMLInputElement;
+  i.style.setProperty("--v", `${i.value}%`);
+  clearTimeout(brightTimer);
+  brightTimer = window.setTimeout(() => void invoke("brightness_set", { value: Number(i.value) }), 120);
+});
+($("volume") as HTMLInputElement).addEventListener("input", (e) => {
+  const i = e.target as HTMLInputElement;
+  i.style.setProperty("--v", `${i.value}%`);
+  volume = { level: Number(i.value) / 100, muted: false };
+  $("mute").innerHTML = SPEAKER(volume);
+  $("vol").innerHTML = SPEAKER(volume);
+  clearTimeout(volTimer);
+  volTimer = window.setTimeout(() => void invoke("volume_set", { level: volume.level }), 40);
+});
+$("mute").addEventListener("click", () => void api.volumeToggleMute());
+document.querySelectorAll<HTMLButtonElement>("[data-mc]").forEach((b) =>
+  b.addEventListener("click", () => void api.musicControl(b.dataset.mc as "prev" | "toggle" | "next")),
+);
+
+// ---------------------------------------------------------------- teinte du fond d'écran
+// Comme sur Mac, la barre prend la couleur du fond d'écran : on place le fond d'écran flouté
+// derrière elle (calé comme à l'écran, mode « remplir »), sous un voile sombre.
+async function loadWallpaper() {
+  const p = await invoke<string | null>("wallpaper_path").catch(() => null);
+  if (!p) return;
+  const url = convertFileSrc(p);
+  const img = new Image();
+  img.onload = () => {
+    const sw = window.screen.width;
+    const sh = window.screen.height;
+    const k = Math.max(sw / img.naturalWidth, sh / img.naturalHeight);
+    const bw = img.naturalWidth * k;
+    const bh = img.naturalHeight * k;
+    const s = document.documentElement.style;
+    s.setProperty("--wp", `url("${url}")`);
+    s.setProperty("--bw", `${bw}px`);
+    s.setProperty("--bh", `${bh}px`);
+    s.setProperty("--bx", `${(sw - bw) / 2}px`);
+    s.setProperty("--by", `${(sh - bh) / 2}px`);
+    document.documentElement.classList.add("haswp");
+  };
+  img.src = url;
+}
+
+// ---------------------------------------------------------------- barre : contenu
+
+function renderActive() {
+  $("app").textContent = active.name || "Bureau";
+  void refreshAppMenus();
+}
+
+// ---------------------------------------------------------------- menus de l'appli (Fichier, Édition…)
+
+interface MenuEntry { label: string; kbd: string; id: number; sep: boolean; disabled: boolean; checked: boolean; children: MenuEntry[] }
+let appMenus: { kind: string; titles: string[] } = { kind: "", titles: [] };
+let menusFor = "";
+
+async function refreshAppMenus() {
+  const hwnd = active.hwnd;
+  if (hwnd === menusFor) return;
+  menusFor = hwnd;
+  const m = hwnd
+    ? await invoke<{ kind: string; titles: string[] }>("appmenu_list", { hwnd }).catch(() => ({ kind: "", titles: [] }))
+    : { kind: "", titles: [] };
+  if (menusFor !== hwnd) return; // l'appli a changé entre-temps
+  appMenus = m;
+  const box = $("appmenus");
+  box.replaceChildren(
+    ...m.titles.map((title, i) => {
+      const b = document.createElement("button");
+      b.className = "item am";
+      b.textContent = title;
+      b.addEventListener("click", () => void openAppMenu(i, b));
+      // Comme sur Mac : un menu ouvert, survoler un autre titre l'ouvre à sa place.
+      b.addEventListener("mouseenter", () => {
+        if (openKind?.startsWith("am-") && openKind !== `am-${i}`) void openAppMenu(i, b);
+      });
+      return b;
+    }),
+  );
+}
+
+function toItems(entries: MenuEntry[], hwnd: string): Item[] {
+  const out: Item[] = [];
+  for (const e of entries) {
+    if (e.sep) out.push("sep");
+    else if (e.children.length) {
+      out.push({ label: e.label, off: e.disabled, children: toItems(e.children, hwnd) });
+    } else {
+      out.push({
+        label: e.label,
+        kbd: e.kbd || undefined,
+        off: e.disabled,
+        checked: e.checked,
+        run: () => void invoke("appmenu_run", { hwnd, id: e.id }),
+      });
+    }
+  }
+  return out;
+}
+
+async function openAppMenu(i: number, anchor: HTMLElement) {
+  const hwnd = active.hwnd;
+  const title = appMenus.titles[i];
+  if (appMenus.kind === "uia") {
+    // Menus modernes : l'appli revient au premier plan et ouvre son propre menu.
+    closeAll();
+    void invoke("appmenu_open", { hwnd, title });
+    return;
+  }
+  if (openKind === `am-${i}`) return closeAll();
+  const entries = await invoke<MenuEntry[]>("appmenu_sub", { hwnd, index: i }).catch(() => [] as MenuEntry[]);
+  const items = toItems(entries, hwnd);
+  await openMenu(`am-${i}`, anchor, items.length ? items : [{ label: "Menu vide", off: true }]);
+}
+
+function renderStatus() {
+  const s = status;
+  const netEl = $("net");
+  if (s) {
+    netEl.innerHTML = s.net.kind === "wifi" ? WIFI(s.net.bars) : s.net.kind === "ethernet" ? ETHERNET : NO_NET;
+    netEl.title = s.net.kind === "none" ? "Pas de connexion" : s.net.name;
+    const b = s.battery;
+    const be = $("battery");
+    be.hidden = !b;
+    if (b) {
+      const cls = `batt${b.charging ? " charging" : b.percent <= 15 ? " low" : ""}`;
+      be.innerHTML = `${opts.showBatteryPercent ? `<span>${b.percent} %</span>` : ""}<span class="${cls}"><i style="right:${2 + (20 * (100 - b.percent)) / 100}px"></i></span>`;
+    }
+  }
+  renderCC();
+}
+
+function renderVolume() {
+  $("vol").innerHTML = SPEAKER(volume);
+  renderCC();
+}
+
+function renderMusicItem() {
+  const el = $("music");
+  const show = !!music?.playing && !!(music.title || music.artist);
+  el.hidden = !show;
+  if (show && music) {
+    const t = document.createElement("span");
+    t.textContent = music.artist ? `${music.title} · ${music.artist}` : music.title;
+    el.innerHTML = NOTE;
+    el.append(t);
+  }
+  renderNowPlaying();
+  sendRects();
+}
+
+const DAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Pochette du lecteur (ou une note de musique quand il n'y en a pas). */
+function setArt(url: string | null) {
+  const el = $("np-art");
+  el.style.backgroundImage = url ? `url('${url}')` : "none";
+  el.classList.toggle("empty", !url);
+  el.innerHTML = url ? "" : NOTE;
+}
+
+function renderClock() {
+  const d = new Date();
+  let t = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (opts.showSeconds) t += `:${pad(d.getSeconds())}`;
+  $("clock").textContent = opts.showDate ? `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}  ${t}` : t;
+}
+
+function applyOptions(o: Partial<Options>) {
+  opts = { ...opts, ...o };
+  document.documentElement.style.setProperty("--mb-opacity", String(opts.opacity));
+  renderClock();
+  renderStatus();
+}
+
+// ---------------------------------------------------------------- démarrage
+
+async function main() {
+  await initTheme();
+  applyOptions(await api.moduleOptions<Options>("menubar"));
+  await onModuleOptions<Options>("menubar", applyOptions);
+
+  await on<CenterItem[]>("sola://notif-center", (l) => {
+    notifs = l;
+    renderNC();
+  });
+  void loadWallpaper();
+  updateVersion = await invoke<string | null>("update_available").catch(() => null);
+  renderUpdate();
+  await on<string>("sola://update-available", (v) => {
+    updateVersion = v;
+    renderUpdate();
+  });
+  active = await invoke<Active>("menubar_active");
+  renderActive();
+  await on<Active>("menubar://active", (a) => { active = a; renderActive(); });
+
+  status = await invoke<Status>("status_get");
+  renderStatus();
+  await on<Status>("sola://status", (s) => { status = s; renderStatus(); });
+
+  volume = await invoke<Volume>("volume_get");
+  renderVolume();
+  await on<Volume>(EVENTS.volume, (v) => { volume = v; renderVolume(); });
+
+  music = await api.musicState();
+  const art = await api.musicArt();
+  setArt(art);
+  renderMusicItem();
+  await on<MusicState>(EVENTS.music, (m) => { music = m; renderMusicItem(); });
+  await on<{ dataUrl: string | null }>(EVENTS.musicArt, (x) => setArt(x.dataUrl));
+
+  renderClock();
+  // Aligné sur la seconde pour que l'heure change pile au bon moment.
+  window.setTimeout(() => { renderClock(); setInterval(renderClock, 1000); }, 1000 - (Date.now() % 1000));
+  window.addEventListener("resize", sendRects);
+  sendRects();
+  void bar;
+}
+
+void main();

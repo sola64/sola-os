@@ -1,0 +1,40 @@
+{
+  "id": "sola-nuit",
+  "name": "Sombre",
+  "author": "Sola OS",
+  "description": "Noir doux, accent orange.",
+  "colors": {
+    "window": "rgba(14, 13, 18, 0.62)",
+    "surface": "rgba(12, 12, 16, 0.94)",
+    "surfaceRaised": "rgba(255, 255, 255, 0.05)",
+    "surfaceHover": "rgba(255, 255, 255, 0.09)",
+    "border": "rgba(255, 255, 255, 0.08)",
+    "text": "#f5f3ef",
+    "textMuted": "rgba(245, 243, 239, 0.55)",
+    "accent": "#ff9f43",
+    "accent2": "#ffd166",
+    "danger": "#ff5d5d",
+    "shadow": "rgba(0, 0, 0, 0.55)"
+  },
+  "blur": {
+    "material": "acrylic",
+    "amount": 28
+  },
+  "radius": {
+    "small": 8,
+    "medium": 14,
+    "large": 22,
+    "island": 20
+  },
+  "animation": {
+    "speed": 1,
+    "stiffness": 380,
+    "damping": 34
+  },
+  "font": {
+    "family": "\"Segoe UI Variable Display\", \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif",
+    "mono": "\"Cascadia Mono\", \"Consolas\", monospace",
+    "weight": 400,
+    "size": 13
+  }
+}

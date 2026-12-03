@@ -1,0 +1,96 @@
+/* Indicateur de volume façon macOS (Sonoma) : panneau en haut à droite, sous la barre des menus. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--sola-font);
+  color: var(--sola-text);
+}
+
+.hud {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 280px;
+  padding: 10px 14px 12px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--sola-surface) 84%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sola-text) 14%, transparent),
+    inset 0 1px 0 0 color-mix(in srgb, var(--sola-text) 18%, transparent),
+    0 18px 40px -14px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transition:
+    opacity calc(180ms / var(--sola-speed)) var(--sola-ease-out),
+    transform calc(240ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.hud.on {
+  opacity: 1;
+  transform: none;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.device {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--sola-text-muted);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--sola-text-muted);
+}
+.ico svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Barre de niveau, comme le curseur du Centre de contrôle. */
+.track {
+  position: relative;
+  flex: 1;
+  height: 22px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--sola-text) 14%, transparent);
+}
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: inherit;
+  background: var(--sola-text);
+  transition: width calc(120ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.hud.muted .fill {
+  background: var(--sola-text-muted);
+}
+
+.hud { border-radius: var(--r-panel); }

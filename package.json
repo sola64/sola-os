@@ -1,0 +1,22 @@
+{
+  "name": "sola-os",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Sola OS — surcouche de bureau pour Windows 11",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@phosphor-icons/core": "^2.1.1",
+    "@tauri-apps/api": "~2.12.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.0"
+  }
+}

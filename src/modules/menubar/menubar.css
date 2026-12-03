@@ -1,0 +1,810 @@
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--sola-font);
+  color: var(--sola-text);
+  font-size: 13px;
+}
+[hidden] {
+  display: none !important;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg .f {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* ---------- barre ---------- */
+.bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: color-mix(in srgb, var(--sola-surface) calc(var(--mb-opacity, 0.55) * 100%), transparent);
+  box-shadow: inset 0 -1px 0 0 color-mix(in srgb, var(--sola-text) 8%, transparent);
+  transition: transform var(--sola-dur) var(--sola-ease-out);
+}
+.left,
+.right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+.item {
+  height: 22px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-size: 13px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+.item:hover,
+.item.open {
+  background: color-mix(in srgb, var(--sola-text) 16%, transparent);
+}
+.item svg {
+  width: 16px;
+  height: 16px;
+}
+.logo svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2;
+}
+.app {
+  font-weight: 600;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+#music {
+  max-width: 240px;
+  color: var(--sola-text-muted);
+}
+#music span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.batt {
+  position: relative;
+  width: 24px;
+  height: 12px;
+  border-radius: 3.5px;
+  box-shadow: inset 0 0 0 1.3px currentColor;
+  opacity: 0.95;
+}
+.batt::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 4px;
+  width: 1.8px;
+  height: 4px;
+  border-radius: 0 1px 1px 0;
+  background: currentColor;
+}
+.batt i {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 1.5px;
+  background: currentColor;
+}
+.batt.low i {
+  background: var(--sola-danger);
+}
+.batt.charging i {
+  background: #30d158;
+}
+
+/* ---------- menus déroulants ---------- */
+.menu {
+  position: fixed;
+  top: 30px;
+  min-width: 230px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sola-surface) 96%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--sola-border),
+    0 14px 40px -8px rgba(0, 0, 0, 0.6);
+  font-size: 13px;
+  animation: drop var(--sola-dur-fast) var(--sola-ease-out);
+}
+@keyframes drop {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+.mi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.mi:hover {
+  background: var(--sola-accent);
+  color: #fff;
+}
+.mi kbd {
+  font: inherit;
+  opacity: 0.5;
+}
+.mi.off {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.ms {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--sola-border);
+}
+.mh {
+  padding: 4px 10px 3px;
+  font-size: 11.5px;
+  color: var(--sola-text-muted);
+}
+
+/* ---------- Centre de contrôle ---------- */
+.cc {
+  position: fixed;
+  top: 32px;
+  width: 316px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--sola-surface) 94%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--sola-border),
+    0 20px 50px -12px rgba(0, 0, 0, 0.65);
+  animation: cc-in var(--sola-dur) var(--sola-ease-spring);
+  transform-origin: top right;
+}
+@keyframes cc-in {
+  from { opacity: 0; transform: scale(0.94) translateY(-6px); }
+}
+.cc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tile {
+  border-radius: 14px;
+  background: var(--sola-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+}
+.tile.big {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  min-width: 0;
+}
+.col .tg {
+  flex: 1;
+  padding: 8px;
+}
+.tg i {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--sola-text) 14%, transparent);
+  transition: background var(--sola-dur-fast) ease, color var(--sola-dur-fast) ease;
+}
+.tg i svg {
+  width: 15px;
+  height: 15px;
+}
+.tg.on i {
+  background: var(--sola-accent);
+  color: #fff;
+}
+.tg.na {
+  opacity: 0.4;
+}
+.tg span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.tg b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tg small {
+  font-size: 11px;
+  color: var(--sola-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tg:active i {
+  transform: scale(0.92);
+}
+
+.slider-tile {
+  padding: 9px 11px 11px;
+}
+.slider-tile b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sl {
+  position: relative;
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+}
+.sl > svg,
+.sl .mute {
+  position: absolute;
+  left: 7px;
+  width: 15px;
+  height: 15px;
+  z-index: 1;
+  color: #222;
+  pointer-events: none;
+}
+.sl .mute {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+}
+.sl .mute svg {
+  width: 15px;
+  height: 15px;
+}
+.sl input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  border-radius: 12px;
+  background: linear-gradient(to right, #f2f2f2 var(--v, 50%), color-mix(in srgb, var(--sola-text) 16%, transparent) var(--v, 50%));
+  overflow: hidden;
+}
+.sl input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.35);
+}
+
+.np {
+  padding: 9px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.np-art {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--sola-text) 12%, transparent) center / cover no-repeat;
+}
+.np-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.np-text b,
+.np-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.np-text b {
+  font-size: 12.5px;
+}
+.np-text small {
+  color: var(--sola-text-muted);
+  font-size: 11.5px;
+}
+.np-ctl {
+  display: flex;
+  gap: 2px;
+}
+.np-ctl button {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.np-ctl button:hover {
+  background: color-mix(in srgb, var(--sola-text) 12%, transparent);
+}
+.np-ctl svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Pas de pochette : une note de musique au centre. */
+.np-art.empty {
+  display: grid;
+  place-items: center;
+  color: var(--sola-text-muted);
+}
+.np-art.empty svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Centre de notifications ---------- */
+.nc {
+  position: fixed;
+  top: 34px;
+  right: 8px;
+  bottom: 8px;
+  width: 350px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: nc-in calc(320ms / var(--sola-speed)) var(--sola-ease-spring);
+}
+@keyframes nc-in {
+  from { opacity: 0; transform: translateX(30px); }
+}
+.nc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+.nc-head b {
+  font-size: 15px;
+  font-weight: 600;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.nc-clear,
+.nc-more {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--sola-surface) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+}
+.nc-clear:hover,
+.nc-more:hover {
+  background: var(--sola-surface-hover);
+}
+.nc-more {
+  align-self: center;
+  color: var(--sola-text-muted);
+}
+.nc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  flex: 0 1 auto;
+}
+.nc-list::-webkit-scrollbar {
+  width: 0;
+}
+.nc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 0;
+  border-radius: 18px;
+  color: var(--sola-text-muted);
+  background: color-mix(in srgb, var(--sola-surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+}
+.nc-empty svg {
+  width: 26px;
+  height: 26px;
+}
+.nc-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nc-app {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+.nc-app span {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background: color-mix(in srgb, var(--sola-surface) 80%, transparent);
+}
+.nc-card {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--sola-surface) 90%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--sola-border),
+    0 10px 30px -14px rgba(0, 0, 0, 0.6);
+  animation: nc-card-in calc(260ms / var(--sola-speed)) var(--sola-ease-out) both;
+}
+@keyframes nc-card-in {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+.nc-ico {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--sola-surface-raised) center / cover no-repeat;
+}
+.nc-ico svg {
+  width: 18px;
+  height: 18px;
+}
+.nc-text {
+  flex: 1;
+  min-width: 0;
+}
+.nc-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.nc-top b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.nc-top time {
+  flex: none;
+  font-size: 11px;
+  color: var(--sola-text-muted);
+}
+.nc-text p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--sola-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* Bouton « effacer » : une croix (le + tourné), visible au survol. */
+.nc-x {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sola-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--sola-border), 0 2px 6px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transform: rotate(45deg) scale(0.8);
+  transition:
+    opacity var(--sola-dur-fast) ease,
+    transform var(--sola-dur-fast) var(--sola-ease-out);
+}
+.nc-x svg {
+  width: 11px;
+  height: 11px;
+}
+.nc-card:hover .nc-x {
+  opacity: 1;
+  transform: rotate(45deg) scale(1);
+}
+
+/* Widgets sous les notifications */
+.nc-widgets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.nc-widgets .tile {
+  padding: 12px 14px;
+  min-height: 120px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: color-mix(in srgb, var(--sola-surface) 90%, transparent);
+}
+.nc-wx {
+  background: linear-gradient(170deg, #3a7bd5, #1d4f9a) !important;
+  color: #fff;
+}
+.wx-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.wx-top small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.wx-top b {
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1.1;
+}
+.wx-ico svg {
+  width: 26px;
+  height: 26px;
+  color: #ffd36b;
+}
+.wx-sub {
+  font-size: 11px;
+  line-height: 1.3;
+  opacity: 0.9;
+}
+.nc-wx:only-child,
+.nc-wx[hidden] + .nc-cal {
+  grid-column: 1 / -1;
+}
+.cal-head small {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+  color: #ff453a;
+}
+.cal-head b {
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.cal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.cal-none {
+  font-size: 11.5px;
+  color: var(--sola-text-muted);
+}
+.cal-ev {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+.cal-ev i {
+  flex: none;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--sola-accent);
+}
+.cal-ev span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-ev time {
+  flex: none;
+  color: var(--sola-text-muted);
+  font-size: 10.5px;
+}
+
+/* ---------- menus de l'appli ---------- */
+.appmenus {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.item.am {
+  font-weight: 500;
+}
+.menu::-webkit-scrollbar {
+  width: 0;
+}
+/* Les menus ne passent jamais sous l'encoche de l'Island, au centre. */
+.left {
+  min-width: 0;
+  max-width: calc(50% - 140px);
+  overflow: hidden;
+}
+
+/* ---------- Finitions façon macOS ---------- */
+/* Pas de liseré sous la barre (macOS récent) : la transparence suffit à la détacher du bureau. */
+.bar {
+  box-shadow: none;
+}
+.app {
+  font-weight: 600;
+}
+.item {
+  font-weight: 500;
+}
+
+/* Teinte du fond d'écran derrière la barre (voir loadWallpaper). */
+.bar {
+  isolation: isolate;
+  overflow: hidden;
+}
+.haswp .bar::before {
+  content: "";
+  position: absolute;
+  inset: -30px;
+  z-index: -1;
+  background-image: var(--wp);
+  background-size: var(--bw) var(--bh);
+  background-position: calc(var(--bx) + 30px) calc(var(--by) + 30px);
+  background-repeat: no-repeat;
+  filter: blur(22px) saturate(1.8) brightness(0.85);
+}
+
+/* Logo Sola (comme la pomme du Mac) */
+.logo svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Menus façon macOS : coches à gauche, sous-menus « › », raccourcis alignés ---------- */
+.menu {
+  padding: 5px;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 0.5px var(--sola-border),
+    0 12px 32px -8px rgba(0, 0, 0, 0.55);
+}
+.mi {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 4px;
+  gap: 24px;
+}
+.mi span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.has-ck .mi {
+  padding-left: 4px;
+}
+.mi .ck {
+  flex: none;
+  width: 14px;
+  margin-right: -18px;
+  font-style: normal;
+  font-size: 12px;
+  text-align: center;
+}
+.mi kbd {
+  flex: none;
+  color: var(--sola-text-muted);
+  opacity: 1;
+  letter-spacing: 0.5px;
+}
+.mi:hover kbd {
+  color: rgba(255, 255, 255, 0.85);
+}
+.mi kbd.arrow {
+  font-size: 15px;
+  line-height: 1;
+}
+.mi.sub-open {
+  background: var(--sola-accent);
+  color: #fff;
+}
+.ms {
+  height: 0.5px;
+  margin: 5px 10px;
+}
+.mh {
+  font-size: 11px;
+  font-weight: 600;
+}
+.menu.sub {
+  top: 30px;
+  z-index: 2;
+}
+
+/* Arrondis communs */
+.cc { border-radius: var(--r-panel); }
+.tile { border-radius: var(--r-card); }
+.menu { border-radius: var(--r-menu); }
+.nc-card, .nc-empty, .nc-widgets .tile { border-radius: var(--r-panel); }
+.nc-clear, .nc-more { border-radius: var(--r-control); }
+
+/* Bouton « Mettre à jour » : une pastille à la couleur d'accent, comme sur macOS. */
+.item.upd {
+  gap: 5px;
+  margin-right: 4px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--sola-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.item.upd:hover,
+.item.upd.open {
+  background: color-mix(in srgb, var(--sola-accent) 85%, #000);
+}
+.item.upd svg {
+  width: 13px;
+  height: 13px;
+}

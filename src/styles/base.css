@@ -1,0 +1,118 @@
+/* Socle commun à toutes les fenêtres Sola OS. Les valeurs viennent du thème (core/theme.ts). */
+:root {
+  --sola-window: rgba(14, 13, 18, 0.62);
+  --sola-surface: rgba(12, 12, 16, 0.94);
+  --sola-surface-raised: rgba(255, 255, 255, 0.05);
+  --sola-surface-hover: rgba(255, 255, 255, 0.09);
+  --sola-border: rgba(255, 255, 255, 0.08);
+  --sola-text: #f5f3ef;
+  --sola-text-muted: rgba(245, 243, 239, 0.55);
+  --sola-accent: #ff9f43;
+  --sola-accent-2: #ffd166;
+  --sola-danger: #ff5d5d;
+  --sola-shadow: rgba(0, 0, 0, 0.55);
+  --sola-r-s: 8px;
+  --sola-r-m: 14px;
+  --sola-r-l: 22px;
+  --sola-r-island: 20px;
+  --sola-blur: 28px;
+  --sola-font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --sola-mono: "Cascadia Mono", Consolas, monospace;
+  --sola-weight: 500;
+  --sola-size: 13px;
+  --sola-speed: 1;
+  --sola-dur-fast: 150ms;
+  --sola-dur: 240ms;
+  --sola-dur-slow: 380ms;
+  /* Courbes : "spring" = très léger dépassement (comme macOS), "out" = décélération douce. */
+  --sola-ease-spring: cubic-bezier(0.3, 1.15, 0.5, 1);
+  --sola-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--sola-text);
+  font-family: var(--sola-font);
+  font-size: var(--sola-size);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Changement de thème à chaud : fondu des couleurs pendant ~0,5 s. */
+.theme-swap,
+.theme-swap * {
+  transition:
+    background-color var(--sola-dur-slow) var(--sola-ease-out),
+    border-color var(--sola-dur-slow) var(--sola-ease-out),
+    color var(--sola-dur-slow) var(--sola-ease-out),
+    fill var(--sola-dur-slow) var(--sola-ease-out),
+    stroke var(--sola-dur-slow) var(--sola-ease-out),
+    box-shadow var(--sola-dur-slow) var(--sola-ease-out) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sola-dur-fast: 0ms;
+    --sola-dur: 0ms;
+    --sola-dur-slow: 0ms;
+  }
+}
+
+/* ---------- icônes Phosphor (core/icons.ts) : formes pleines, couleur du texte ---------- */
+svg.ph {
+  fill: currentColor !important;
+  stroke: none !important;
+  color: none !important;
+  flex: none;
+}
+svg.ph * {
+  stroke: none !important;
+  color: none !important;
+}
+
+/* Icône d'appli générique (core/icons.ts › genericApp) */
+svg.gen-app {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: initial;
+  stroke: initial;
+}
+
+/* ---------- Arrondis communs (échelle macOS) ---------- */
+:root {
+  --r-control: 6px; /* boutons, champs */
+  --r-menu: 8px; /* menus */
+  --r-card: 12px; /* cartes, tuiles */
+  --r-panel: 16px; /* panneaux flottants */
+}
+
+/* ---------- Retour au clic : le bouton s'assombrit un instant, comme sur macOS ---------- */
+button:not(:disabled):active {
+  filter: brightness(0.86);
+}

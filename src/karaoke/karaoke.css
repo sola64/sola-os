@@ -1,0 +1,152 @@
+/* Paroles en plein écran : la ligne chantée se remplit de gauche à droite. */
+html,
+body {
+  height: 100%;
+  cursor: none;
+}
+
+body {
+  --k-accent: var(--sola-accent);
+  background: transparent;
+  animation: k-in var(--sola-dur-slow) var(--sola-ease-out);
+}
+@keyframes k-in {
+  from { opacity: 0; transform: scale(1.02); }
+  to { opacity: 1; transform: none; }
+}
+
+.backdrop {
+  position: fixed;
+  inset: -80px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(70px) saturate(1.4);
+  opacity: 0.8;
+  transition: background-image 0.6s ease;
+}
+.shade {
+  position: fixed;
+  inset: 0;
+  /* Assez opaque pour masquer les fenêtres derrière : seule la pochette floutée transparaît. */
+  background: radial-gradient(120% 90% at 50% 40%, rgba(10, 10, 14, 0.86), rgba(4, 4, 6, 0.97));
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 4%, #000 30%, #000 70%, transparent 96%);
+}
+
+.lines {
+  position: absolute;
+  left: 10vw;
+  right: 10vw;
+  top: 50%;
+  transition: transform calc(700ms / var(--sola-speed)) var(--sola-ease-out);
+}
+
+.line {
+  padding: 1.1vh 0;
+  font-size: clamp(26px, 3.6vw, 64px);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  color: rgba(255, 255, 255, 0.22);
+  filter: blur(1.2px);
+  transform-origin: left center;
+  transform: scale(0.92);
+  transition:
+    color calc(500ms / var(--sola-speed)) ease,
+    filter calc(500ms / var(--sola-speed)) ease,
+    transform calc(600ms / var(--sola-speed)) var(--sola-ease-spring);
+}
+.line.near {
+  color: rgba(255, 255, 255, 0.4);
+  filter: none;
+}
+.line.past {
+  color: rgba(255, 255, 255, 0.3);
+}
+/* Ligne en cours : remplissage progressif (--fill de 0 à 100 %). */
+.line.current {
+  filter: none;
+  transform: scale(1);
+  color: transparent;
+  background: linear-gradient(
+    90deg,
+    #fff 0%,
+    #fff var(--fill, 0%),
+    rgba(255, 255, 255, 0.35) calc(var(--fill, 0%) + 4%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: 0 0 40px color-mix(in srgb, var(--k-accent) 35%, transparent);
+}
+.line.gap {
+  font-size: clamp(20px, 2.4vw, 40px);
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(20px, 2.2vw, 36px);
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+  padding: 0 10vw;
+}
+.empty:empty {
+  display: none;
+}
+
+.foot {
+  position: fixed;
+  left: 10vw;
+  right: 4vw;
+  bottom: 5vh;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.art {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08) center / cover;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8);
+}
+.art.no-art {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.45);
+}
+.art.no-art svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.meta {
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+}
+.artist {
+  margin-top: 2px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.hint {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.35);
+}

@@ -1,0 +1,612 @@
+/* Dock façon macOS. Tailles pilotées par les ressorts (dock.ts), couleurs par le thème. */
+
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  --margin: 6px; /* distance au bas de l'écran */
+  --pad: 6px; /* marge intérieure de la barre */
+  --hide: 0px; /* masquage auto : décalage vers le bas */
+}
+
+/* ---------- Liquid Glass ---------- */
+.glass-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.glass-bg {
+  position: absolute;
+  opacity: 0;
+}
+.glass-shell {
+  position: absolute;
+  left: 50%;
+  bottom: var(--margin);
+  transform: translate(-50%, var(--hide));
+  transition: transform calc(420ms / var(--sola-speed)) var(--sola-ease-out);
+  width: 10px;
+  height: 10px;
+}
+
+/* ---------- barre ---------- */
+.dock-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--margin);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transform: translateY(var(--hide));
+  transition:
+    transform calc(420ms / var(--sola-speed)) var(--sola-ease-out),
+    opacity var(--sola-dur) ease;
+}
+
+.dock {
+  position: relative;
+  pointer-events: auto;
+  padding: var(--pad) calc(var(--pad) + 2px);
+  border-radius: var(--radius, 22px);
+  background: color-mix(in srgb, var(--sola-surface) calc(var(--bg-opacity, 0.45) * 100%), transparent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    0 12px 40px -12px rgba(0, 0, 0, 0.55);
+}
+
+.items {
+  display: flex;
+  align-items: flex-end;
+  /* La hauteur reste celle d'une icône au repos : les icônes grossies débordent vers le haut. */
+  height: var(--base, 52px);
+}
+
+.item {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin: 0 2px;
+  cursor: default;
+}
+
+.item .ico {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+  -webkit-user-drag: none;
+  transform-origin: bottom center;
+}
+.item .ph {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 22%;
+  background: linear-gradient(160deg, var(--sola-surface-hover), var(--sola-surface));
+  color: var(--sola-accent);
+  font-weight: 600;
+}
+.item:active .ico,
+.item:active .ph {
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35)) brightness(0.7);
+}
+
+/* Point sous les applis ouvertes. */
+.item .dot {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--sola-text);
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity var(--sola-dur) var(--sola-ease-out),
+    transform var(--sola-dur-slow) var(--sola-ease-spring);
+}
+.item.running .dot {
+  opacity: 0.85;
+  transform: scale(1);
+}
+
+/* Rebond au lancement (répété jusqu'à l'ouverture de la fenêtre, comme sur Mac). */
+.item.bouncing .ico,
+.item.bouncing .ph {
+  animation: bounce calc(680ms / var(--sola-speed)) cubic-bezier(0.3, 0, 0.4, 1) infinite;
+}
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  42% { transform: translateY(-38%); }
+  70% { transform: translateY(0); }
+  82% { transform: translateY(-6%); }
+}
+
+/* Séparateur (applis épinglées | applis ouvertes). */
+.sep {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 70%;
+  margin: 0 7px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Groupe système : tuiles sobres, comme les utilitaires du Mac. */
+.item.system .ph {
+  background: linear-gradient(160deg, #5b5b63, #2c2c31);
+  color: #f2f2f2;
+}
+.item.system .ph svg {
+  width: 56%;
+  height: 56%;
+}
+
+/* Bouton Démarrer (grille, façon Launchpad). */
+.item.start .ph {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--sola-accent) 70%, #fff 10%), var(--sola-accent));
+  color: #fff;
+}
+.item.start svg {
+  width: 52%;
+  height: 52%;
+  fill: currentColor;
+}
+
+/* ---------- bulle de nom ---------- */
+.tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: rgba(30, 30, 34, 0.88);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 6px 20px -6px rgba(0, 0, 0, 0.6);
+  color: #f2f2f2;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px) scale(0.96);
+  transition:
+    opacity var(--sola-dur-fast) ease,
+    transform var(--sola-dur) var(--sola-ease-out);
+}
+.tip.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+/* Petite pointe vers l'icône. */
+.tip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: inherit;
+  transform: rotate(45deg);
+  border-radius: 0 0 3px 0;
+  box-shadow: inset -1px -1px 0 rgba(255, 255, 255, 0.12);
+  z-index: -1;
+}
+
+/* ---------- menu clic droit (façon macOS) ---------- */
+.menu {
+  position: fixed;
+  min-width: 210px;
+  max-width: 320px;
+  padding: 5px;
+  border-radius: 11px;
+  background: rgba(36, 36, 40, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 14px 40px -8px rgba(0, 0, 0, 0.65);
+  color: #ececec;
+  font-size: 13px;
+  animation: menu-in var(--sola-dur) var(--sola-ease-out);
+  transform-origin: bottom center;
+}
+@keyframes menu-in {
+  from { opacity: 0; transform: scale(0.94) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.menu .mi {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu .mi:hover {
+  background: var(--sola-accent);
+  color: #fff;
+}
+.menu .mi .ck {
+  width: 12px;
+  flex: none;
+  text-align: center;
+}
+.menu .mi span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu .mh {
+  padding: 4px 9px 2px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.menu .ms {
+  height: 1px;
+  margin: 4px 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- aperçus de fenêtres ---------- */
+.previews {
+  position: fixed;
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(28, 28, 32, 0.9);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 18px 50px -12px rgba(0, 0, 0, 0.7);
+  animation: pv-in calc(170ms / var(--sola-speed)) var(--sola-ease-out);
+  transform-origin: bottom center;
+}
+@keyframes pv-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.pv {
+  position: relative;
+  width: 196px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 10px;
+  cursor: default;
+  transition: background var(--sola-dur-fast) ease;
+}
+.pv:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.pv.active .pv-title {
+  color: #fff;
+}
+/* Case où Windows dessine la miniature en direct. */
+.pv-thumb {
+  height: 116px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  display: grid;
+  place-items: center;
+}
+.pv-thumb img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  opacity: 0.85;
+}
+.pv-thumb small {
+  display: block;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.5);
+  text-align: center;
+}
+.pv-title {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 18px;
+}
+.pv-close {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--sola-dur-fast) ease, background var(--sola-dur-fast) ease;
+}
+.pv:hover .pv-close {
+  opacity: 1;
+}
+.pv-close:hover {
+  background: #ff5f57;
+  color: #fff;
+}
+.pv-more {
+  align-self: center;
+  padding: 0 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* ---------- badge d'attention (appli qui réclame ton attention) ---------- */
+.item .badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ff3b30;
+  box-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.9),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+  transform: scale(0);
+  transition: transform var(--sola-dur-slow) var(--sola-ease-spring);
+  pointer-events: none;
+}
+.item.attention .badge {
+  transform: scale(1);
+}
+/* Elle rebondit 3 fois pour attirer l'œil, comme sur Mac. */
+.item.attn-bounce .ico,
+.item.attn-bounce .ph {
+  animation: bounce calc(680ms / var(--sola-speed)) cubic-bezier(0.3, 0, 0.4, 1) 3;
+}
+
+/* ---------- glisser pour réordonner / retirer ---------- */
+.item.shift {
+  transition: transform calc(220ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.item.dragging {
+  z-index: 5;
+  transition: none;
+}
+.item.dragging .ico,
+.item.dragging .ph {
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.5));
+}
+.item.removing {
+  opacity: 0.45;
+}
+/* Disparition en « pouf » quand on retire une icône. */
+.item.poof {
+  animation: poof calc(260ms / var(--sola-speed)) ease-out forwards;
+}
+@keyframes poof {
+  to { opacity: 0; transform: var(--drag-pos, none) scale(1.6); filter: blur(6px); }
+}
+
+/* Fichier glissé au-dessus du Dock : on l'épinglera en le déposant. */
+.dock.drop-target {
+  box-shadow:
+    inset 0 0 0 2px var(--sola-accent),
+    0 12px 40px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- piles (dossiers) ---------- */
+.item .stack-ph {
+  color: #fff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--sola-accent) 85%, #fff), color-mix(in srgb, var(--sola-accent) 70%, #000));
+}
+.item .stack-ph svg {
+  width: 58%;
+  height: 58%;
+}
+.stack-pop {
+  position: fixed;
+  width: 408px;
+  max-height: 300px;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 10px 8px;
+  border-radius: 16px;
+  background: rgba(28, 28, 32, 0.92);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 18px 50px -12px rgba(0, 0, 0, 0.7);
+  color: #ececec;
+  font-size: 12px;
+  animation: pv-in calc(200ms / var(--sola-speed)) var(--sola-ease-out);
+  transform-origin: bottom center;
+}
+.stack-pop[hidden] {
+  display: none;
+}
+.st-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+}
+.st-head b {
+  font-size: 13px;
+}
+.st-head button {
+  border: 0;
+  background: none;
+  color: var(--sola-accent);
+  font: inherit;
+  cursor: default;
+}
+.st-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.st-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+.st-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.st-ico {
+  width: 48px;
+  height: 48px;
+  background: center / contain no-repeat;
+}
+.st-ico.none {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.st-item span {
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+.st-empty,
+.st-more {
+  grid-column: 1 / -1;
+  padding: 10px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.45);
+}
+.st-more {
+  padding: 6px 0 0;
+}
+
+/* ---------- effets : lancement et génie ---------- */
+.fx-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 40;
+  background: center / contain no-repeat;
+  transform-origin: center bottom;
+  will-change: transform, opacity, clip-path;
+}
+.fx-ghost.ph {
+  border-radius: 22%;
+  background: linear-gradient(160deg, var(--sola-surface-hover), var(--sola-surface));
+}
+/* Fantôme de fenêtre : une « vignette » sombre avec l'icône au centre. */
+.fx-ghost.genie {
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--sola-surface) 88%, transparent);
+  background-size: 34%;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 16px 40px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Finitions façon macOS ---------- */
+/* Contour d'un demi-pixel, sans reflet blanc appuyé en haut. */
+.dock {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+    0 10px 30px -12px rgba(0, 0, 0, 0.5);
+}
+/* Points des applis ouvertes : petits et discrets. */
+.item .dot {
+  bottom: -4px;
+  width: 3.5px;
+  height: 3.5px;
+  margin-left: -1.75px;
+}
+.item.running .dot {
+  opacity: 0.7;
+}
+/* Séparateur fin, comme sur Mac. */
+.sep {
+  height: 74%;
+  margin: 0 6px;
+  background: rgba(255, 255, 255, 0.28);
+}
+/* Icônes : ombre plus douce. */
+.item .ico {
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3));
+}
+
+/* ---------- Thème clair ---------- */
+[data-scheme="light"] .dock {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 10px 30px -12px rgba(0, 0, 0, 0.25);
+}
+[data-scheme="light"] .sep {
+  background: rgba(0, 0, 0, 0.18);
+}
+[data-scheme="light"] .item.system .ph {
+  background: linear-gradient(160deg, #ffffff, #e4e4e9);
+  color: #3a3a3c;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+/* Appli sans icône : icône générique, sans tuile en dessous. */
+.item .ph.gen {
+  background: none;
+}
+
+/* ---------- Bulle de nom façon macOS : petite étiquette fine, pointe discrète ---------- */
+.tip {
+  padding: 3px 10px 4px;
+  border-radius: 6px;
+  background: rgba(36, 36, 40, 0.9);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+    0 4px 12px -4px rgba(0, 0, 0, 0.5);
+  color: #f5f5f7;
+  font-size: 13px;
+  font-weight: 400;
+}
+.tip::after {
+  bottom: -3.5px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 0 0 1.5px 0;
+  box-shadow: inset -0.5px -0.5px 0 rgba(255, 255, 255, 0.16);
+}
+[data-scheme="light"] .tip {
+  background: rgba(246, 246, 248, 0.94);
+  color: #1d1d1f;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 4px 12px -4px rgba(0, 0, 0, 0.25);
+}
+[data-scheme="light"] .tip::after {
+  box-shadow: inset -0.5px -0.5px 0 rgba(0, 0, 0, 0.12);
+}
+
+/* Arrondis communs */
+.menu { border-radius: var(--r-menu); }
