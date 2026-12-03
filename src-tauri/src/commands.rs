@@ -1072,3 +1072,52 @@ pub fn switcher_close(index: usize) {
 pub fn switcher_pick(index: usize) {
     crate::modules::switcher::pick_at(index);
 }
+
+// ---------- Réglages sur une page précise ----------
+
+#[tauri::command]
+pub fn open_settings_page(page: String) {
+    crate::settings::open_page(crate::modules::screens::app(), page);
+}
+
+#[tauri::command]
+pub fn settings_take_page() -> Option<String> {
+    crate::settings::take_page()
+}
+
+#[tauri::command]
+pub fn screensaver_preview() {
+    crate::modules::screensaver::preview(crate::modules::screens::app());
+}
+
+// ---------- Centre de contrôle détaillé ----------
+
+#[tauri::command]
+pub async fn wifi_list(scan: bool) -> Result<Vec<crate::services::cc::WifiNetwork>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::services::cc::wifi_list(scan)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn wifi_connect(ssid: String, password: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::services::cc::wifi_connect(&ssid, password)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn wifi_disconnect() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(crate::services::cc::wifi_disconnect).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn bt_paired() -> Vec<crate::services::devices::Paired> {
+    tauri::async_runtime::spawn_blocking(crate::services::devices::paired).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn night_light_get() -> Option<bool> {
+    tauri::async_runtime::spawn_blocking(crate::services::cc::night_light).await.ok().flatten()
+}
+
+#[tauri::command]
+pub async fn night_light_set(on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::services::cc::set_night_light(on)).await.map_err(|e| e.to_string())?
+}

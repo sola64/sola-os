@@ -19,6 +19,7 @@ pub mod hud;
 pub mod launchpad;
 pub mod snap;
 pub mod mission;
+pub mod screensaver;
 pub mod widgets;
 pub mod notch;
 
@@ -199,6 +200,19 @@ pub fn registry() -> Vec<ModuleDef> {
             open: mission::open,
             close: mission::close,
             on_options: mission::on_options,
+        },
+        ModuleDef {
+            id: screensaver::ID,
+            name: "Économiseur d'écran",
+            description: "L'heure en grand sur ton fond d'écran quand tu t'absentes.",
+            icon: "screensaver",
+            available: true,
+            listed: true,
+            enabled_by_default: true,
+            default_options: screensaver::default_options,
+            open: screensaver::open,
+            close: screensaver::close,
+            on_options: screensaver::on_options,
         },
     ]
 }

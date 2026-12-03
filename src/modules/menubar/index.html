@@ -48,14 +48,30 @@
     <div class="cc" id="cc" hidden>
       <div class="cc-grid">
         <div class="tile big">
-          <button class="tg" id="t-wifi"><i><svg data-icon="wifi-high"></svg></i><span><b>Wi-Fi</b><small id="wifi-sub"></small></span></button>
-          <button class="tg" id="t-bt"><i><svg data-icon="bluetooth"></svg></i><span><b>Bluetooth</b><small id="bt-sub"></small></span></button>
+          <button class="tg more" id="t-wifi" title="Clic sur l'icône : activer ou désactiver. Sur le nom : les réseaux."><i><svg data-icon="wifi-high"></svg></i><span><b>Wi-Fi</b><small id="wifi-sub"></small></span><svg class="chev" data-icon="caret-right"></svg></button>
+          <button class="tg more" id="t-bt" title="Clic sur l'icône : activer ou désactiver. Sur le nom : les appareils."><i><svg data-icon="bluetooth"></svg></i><span><b>Bluetooth</b><small id="bt-sub"></small></span><svg class="chev" data-icon="caret-right"></svg></button>
           <button class="tg" id="t-quick"><i><svg data-icon="sliders"></svg></i><span><b>Réglages rapides</b><small>Windows</small></span></button>
         </div>
         <div class="col">
           <button class="tile tg" id="t-dnd"><i><svg data-icon="moon-fill"></svg></i><span><b>Ne pas déranger</b><small id="dnd-sub"></small></span></button>
-          <button class="tile tg" id="t-dark"><i><svg data-icon="appearance-fill"></svg></i><span><b>Mode sombre</b><small id="dark-sub"></small></span></button>
+          <div class="minis">
+            <button class="tile tg mini" id="t-dark"><i><svg data-icon="appearance-fill"></svg></i><span><b>Mode sombre</b></span></button>
+            <button class="tile tg mini" id="t-night"><i><svg data-icon="night"></svg></i><span><b>Éclairage nocturne</b></span></button>
+          </div>
         </div>
+      </div>
+
+      <!-- Détail Wi-Fi / Bluetooth (remplace le contenu du Centre de contrôle, comme sur Mac) -->
+      <div class="cc-detail" id="cc-detail" hidden>
+        <div class="dt-head">
+          <button class="dt-back" id="dt-back" aria-label="Retour"><svg data-icon="caret-left"></svg></button>
+          <b id="dt-title"></b>
+          <button class="dt-switch" id="dt-switch" role="switch"><span></span></button>
+        </div>
+        <div class="dt-sec" id="dt-sec"></div>
+        <div class="dt-list" id="dt-list"></div>
+        <div class="dt-sep"></div>
+        <button class="dt-foot" id="dt-foot"></button>
       </div>
 
       <div class="tile slider-tile" id="bright-tile" hidden>

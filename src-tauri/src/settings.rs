@@ -1,6 +1,22 @@
 //! Fenêtre des réglages. Détruite à la fermeture (pas cachée) pour libérer la RAM.
 
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+/// Page à afficher à l'ouverture (ex. « about » depuis le menu du logo de la barre).
+static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
+
+/// Ouvre les Réglages directement sur une page.
+pub fn open_page(app: &AppHandle, page: String) {
+    *PENDING_PAGE.lock().unwrap() = Some(page.clone());
+    let _ = app.emit_to(LABEL, "settings://go", page);
+    open_async(app);
+}
+
+/// Page demandée avant que la fenêtre ne soit prête (lue une fois par la page).
+pub fn take_page() -> Option<String> {
+    PENDING_PAGE.lock().unwrap().take()
+}
 
 use crate::themes;
 

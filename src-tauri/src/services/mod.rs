@@ -9,6 +9,7 @@
 pub mod attention;
 pub mod audio;
 pub mod calendar;
+pub mod cc;
 pub mod devices;
 pub mod favorites;
 pub mod lyrics;
@@ -22,6 +23,7 @@ pub mod system;
 pub mod timers;
 pub mod updates;
 pub mod appmenu;
+pub mod resume;
 pub mod screenshot;
 pub mod volume;
 pub mod weather;
@@ -63,5 +65,6 @@ pub fn init(app: &AppHandle) {
     notifications::start(app);
     winevents::start();
     updates::start();
+    resume::start();
     screenshot::start(app);
 }

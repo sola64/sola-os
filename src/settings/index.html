@@ -68,6 +68,10 @@
           <svg data-icon="nav-general"></svg>
           <span>Général</span>
         </button>
+        <button class="nav-item" data-page="about">
+          <svg data-icon="nav-about"></svg>
+          <span>À propos</span>
+        </button>
         <div class="sidebar-foot" id="version"></div>
       </nav>
 
@@ -176,9 +180,26 @@
         </section>
 
         <!-- ===== Général ===== -->
+        <section class="page about-page" data-page="about">
+          <div class="about">
+            <div class="about-icon"><svg data-icon="sola"></svg></div>
+            <h1>Sola OS</h1>
+            <p class="about-version" id="about-version"></p>
+            <p class="about-desc">Ton bureau Windows, en plus beau.</p>
+            <div class="about-actions">
+              <button class="btn primary" id="about-update">Rechercher les mises à jour</button>
+              <button class="btn" id="about-site">Page du projet</button>
+              <button class="btn" id="about-bug">Signaler un bug</button>
+            </div>
+            <p class="about-status" id="about-status"></p>
+            <p class="about-credits">Icônes Phosphor · effet de verre liquidglass · Tauri</p>
+          </div>
+        </section>
+
         <section class="page" data-page="general">
           <h1>Général</h1>
           <p class="lead">Démarrage, mises à jour et diagnostic.</p>
+          <div class="card list" id="saver-options"></div>
           <div class="card list">
             <div class="row">
               <div class="row-text">

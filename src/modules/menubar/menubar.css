@@ -808,3 +808,244 @@ svg .f {
   width: 13px;
   height: 13px;
 }
+
+/* ---------- Centre de contrôle : petites tuiles, détail Wi-Fi / Bluetooth ---------- */
+.tg.more {
+  position: relative;
+}
+.tg .chev {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-left: auto;
+  opacity: 0;
+  color: var(--sola-text-muted);
+  transition: opacity var(--sola-dur-fast) ease;
+}
+.tg.more:hover .chev {
+  opacity: 1;
+}
+.minis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  flex: 1;
+}
+.col .tg.mini {
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 4px;
+  text-align: center;
+}
+.tg.mini span {
+  align-items: center;
+}
+.tg.mini b {
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.cc.detail-open > :not(.cc-detail) {
+  display: none;
+}
+.cc-detail {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 2px 0;
+  animation: cc-in var(--sola-dur) var(--sola-ease-spring);
+}
+.cc-detail[hidden] {
+  display: none;
+}
+.dt-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 8px 0;
+}
+.dt-head b {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+.dt-back {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--sola-text-muted);
+}
+.dt-back:hover {
+  background: color-mix(in srgb, var(--sola-text) 10%, transparent);
+  color: var(--sola-text);
+}
+.dt-back svg {
+  width: 13px;
+  height: 13px;
+}
+.dt-switch {
+  position: relative;
+  width: 32px;
+  height: 19px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sola-text) 22%, transparent);
+  transition: background var(--sola-dur-fast) ease;
+}
+.dt-switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform var(--sola-dur-fast) var(--sola-ease-spring);
+}
+.dt-switch[aria-checked="true"] {
+  background: var(--sola-accent);
+}
+.dt-switch[aria-checked="true"] span {
+  transform: translateX(13px);
+}
+.dt-switch[disabled] {
+  opacity: 0.4;
+}
+.dt-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sola-text-muted);
+}
+.dt-sec[hidden] {
+  display: none;
+}
+.dt-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 330px;
+  overflow-y: auto;
+}
+.dt-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 7px;
+  text-align: left;
+}
+.dt-row:hover {
+  background: color-mix(in srgb, var(--sola-text) 9%, transparent);
+}
+.dt-row i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sola-text) 13%, transparent);
+}
+.dt-row.on i {
+  background: var(--sola-accent);
+  color: #fff;
+}
+.dt-row i svg {
+  width: 14px;
+  height: 14px;
+}
+.dt-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+}
+.dt-row em {
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--sola-text-muted);
+}
+.dt-row em svg {
+  width: 12px;
+  height: 12px;
+}
+.dt-pass {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 6px 8px 41px;
+}
+.dt-pass input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: none;
+  outline: none;
+  background: color-mix(in srgb, var(--sola-text) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--sola-border);
+  color: var(--sola-text);
+  font: inherit;
+  font-size: 12px;
+}
+.dt-pass input:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sola-accent) 60%, transparent);
+}
+.dt-pass button {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--sola-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+}
+.dt-err {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11px;
+  color: #ff6961;
+}
+.dt-empty {
+  margin: 6px;
+  font-size: 12px;
+  color: var(--sola-text-muted);
+}
+.dt-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--sola-border);
+}
+.dt-foot {
+  padding: 5px 6px 6px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 12.5px;
+}
+.dt-foot:hover {
+  background: color-mix(in srgb, var(--sola-text) 9%, transparent);
+}
+.spin {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--sola-text) 25%, transparent);
+  border-top-color: var(--sola-text-muted);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

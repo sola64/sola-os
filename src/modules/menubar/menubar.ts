@@ -34,6 +34,7 @@ let status: Status | null = null;
 let volume: Volume = { level: 0.5, muted: false };
 let music: MusicState | null = null;
 let openKind: string | null = null;
+let night: boolean | null = null;
 
 // ---------------------------------------------------------------- icônes
 
@@ -79,6 +80,7 @@ function hidePanels() {
   menu.hidden = true;
   sub.hidden = true;
   cc.hidden = true;
+  if (detail) closeDetail();
   nc.hidden = true;
   openKind = null;
   document.querySelectorAll(".item.open").forEach((e) => e.classList.remove("open"));
@@ -183,6 +185,7 @@ function confirmPower(action: string, question: string) {
 
 $("logo").addEventListener("click", (e) =>
   openMenu("logo", e.currentTarget as HTMLElement, [
+    { label: "À propos de Sola OS", run: () => void invoke("open_settings_page", { page: "about" }) },
     { label: "À propos de ce PC", run: () => open("ms-settings:about") },
     "sep",
     { label: "Réglages de Sola OS…", run: () => void api.openSettings() },
@@ -431,6 +434,7 @@ async function toggleCC() {
   $("bright-tile").hidden = b == null;
   if (b != null) setRange($("bright") as HTMLInputElement, b);
   status = await invoke<Status>("status_get");
+  night = await invoke<boolean | null>("night_light_get").catch(() => null);
   renderStatus();
   renderCC();
   sendRects();
@@ -456,7 +460,9 @@ function renderCC() {
   setToggle("t-wifi", s?.wifi ?? null, wifiSub);
   setToggle("t-bt", s?.bluetooth ?? null, s?.bluetooth == null ? "Indisponible" : s.bluetooth ? "Activé" : "Désactivé");
   setToggle("t-dnd", s?.dnd ?? false, s?.dnd ? "Activé" : "Désactivé");
-  setToggle("t-dark", s?.dark ?? true, s?.dark ? "Activé" : "Désactivé");
+  setToggle("t-dark", s?.dark ?? true, "");
+  setToggle("t-night", night, "");
+  if (detail) renderDetail();
   const vi = $("volume") as HTMLInputElement;
   if (document.activeElement !== vi) setRange(vi, volume.muted ? 0 : volume.level * 100);
   $("mute").innerHTML = SPEAKER(volume);
@@ -484,8 +490,195 @@ async function toggleRadio(kind: "wifi" | "bluetooth") {
   }
 }
 
-$("t-wifi").addEventListener("click", () => void toggleRadio("wifi"));
-$("t-bt").addEventListener("click", () => void toggleRadio("bluetooth"));
+// Comme sur Mac : l'icône allume / éteint, le reste de la ligne ouvre la liste.
+$("t-wifi").addEventListener("click", (e) => ((e.target as Element).closest("i") ? void toggleRadio("wifi") : openDetail("wifi")));
+$("t-bt").addEventListener("click", (e) => ((e.target as Element).closest("i") ? void toggleRadio("bluetooth") : openDetail("bluetooth")));
+$("t-night").addEventListener("click", async () => {
+  if (night == null) {
+    closeAll();
+    return void invoke("launcher_open", { target: "ms-settings:nightlight" });
+  }
+  night = !night;
+  renderCC();
+  try {
+    await invoke("night_light_set", { on: night });
+  } catch {
+    // Format inconnu sur ce PC : les Paramètres de Windows prennent le relais.
+    night = !night;
+    renderCC();
+    closeAll();
+    void invoke("launcher_open", { target: "ms-settings:nightlight" });
+  }
+});
+
+// ---------------------------------------------------------------- détail Wi-Fi / Bluetooth
+
+interface WifiNet { ssid: string; bars: number; secured: boolean; connected: boolean }
+interface Paired { name: string; connected: boolean; icon: string }
+interface Battery { name: string; level: number }
+
+let detail: "wifi" | "bluetooth" | null = null;
+let nets: WifiNet[] = [];
+let paired: Paired[] = [];
+let batteries: Battery[] = [];
+let scanning = false;
+let busy = ""; // réseau en cours de connexion
+let askPass = ""; // réseau qui attend son mot de passe
+let detailErr = "";
+
+function openDetail(kind: "wifi" | "bluetooth") {
+  detail = kind;
+  askPass = busy = detailErr = "";
+  cc.classList.add("detail-open");
+  $("cc-detail").hidden = false;
+  renderDetail();
+  sendRects();
+  void loadDetail();
+}
+
+function closeDetail() {
+  detail = null;
+  cc.classList.remove("detail-open");
+  $("cc-detail").hidden = true;
+  sendRects();
+}
+$("dt-back").addEventListener("click", closeDetail);
+
+async function loadDetail() {
+  if (detail === "wifi") {
+    if (status?.wifi === false) return;
+    // Liste déjà connue tout de suite, puis nouvelle recherche (quelques secondes).
+    nets = await invoke<WifiNet[]>("wifi_list", { scan: false }).catch(() => nets);
+    renderDetail();
+    scanning = true;
+    renderDetail();
+    try {
+      nets = await invoke<WifiNet[]>("wifi_list", { scan: true });
+      detailErr = "";
+    } catch (e) {
+      detailErr = String(e);
+    }
+    scanning = false;
+  } else if (detail === "bluetooth") {
+    scanning = true;
+    renderDetail();
+    batteries = (await api.devicesState().catch(() => null))?.batteries ?? batteries;
+    paired = await invoke<Paired[]>("bt_paired").catch(() => paired);
+    scanning = false;
+  }
+  if (detail) renderDetail();
+  sendRects();
+}
+
+function row(cls: string, ico: string, name: string, end: string, onClick?: () => void) {
+  const b = document.createElement("button");
+  b.className = `dt-row ${cls}`;
+  b.innerHTML = `<i>${ico}</i><span></span><em>${end}</em>`;
+  b.querySelector("span")!.textContent = name;
+  if (onClick) b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderDetail() {
+  if (!detail) return;
+  const wifi = detail === "wifi";
+  const on = wifi ? status?.wifi : status?.bluetooth;
+  $("dt-title").textContent = wifi ? "Wi-Fi" : "Bluetooth";
+  const sw = $("dt-switch");
+  sw.setAttribute("aria-checked", String(!!on));
+  sw.toggleAttribute("disabled", on == null);
+  $("dt-foot").textContent = wifi ? "Réglages Wi-Fi…" : "Réglages Bluetooth…";
+  const list = $("dt-list");
+  // Ne pas perdre la saisie du mot de passe quand la liste se redessine (musique, état…).
+  const typed = list.querySelector<HTMLInputElement>(".dt-pass input");
+  const kept = typed ? { value: typed.value, focused: document.activeElement === typed } : null;
+  list.replaceChildren();
+  const sec = $("dt-sec");
+  if (!on) {
+    sec.textContent = "";
+    sec.hidden = true;
+    return sendRects();
+  }
+  sec.hidden = false;
+  sec.innerHTML = `<span>${wifi ? "Réseaux" : "Appareils"}</span>${scanning ? '<span class="spin"></span>' : ""}`;
+  if (wifi) {
+    if (!nets.length && !scanning) list.append(Object.assign(document.createElement("p"), { className: "dt-empty", textContent: detailErr || "Aucun réseau trouvé" }));
+    for (const n of nets) {
+      const end = n.ssid === busy ? '<span class="spin"></span>' : n.secured ? icon("padlock") : "";
+      list.append(row(n.connected ? "on" : "", WIFI(n.bars || 1), n.ssid, end, () => void joinWifi(n)));
+      if (askPass === n.ssid) list.append(passRow(n, kept));
+    }
+  } else {
+    if (!paired.length && !scanning) list.append(Object.assign(document.createElement("p"), { className: "dt-empty", textContent: "Aucun appareil jumelé" }));
+    for (const d of paired) {
+      const bat = batteries.find((x) => x.name === d.name);
+      const end = d.connected ? (bat ? `${bat.level} %` : "Connecté") : "";
+      list.append(row(d.connected ? "on" : "", icon(d.icon || "bluetooth"), d.name, end, () => {
+        closeAll();
+        void invoke("launcher_open", { target: "ms-settings:bluetooth" });
+      }));
+    }
+  }
+  sendRects();
+}
+
+function passRow(n: WifiNet, kept: { value: string; focused: boolean } | null) {
+  const box = document.createElement("form");
+  box.className = "dt-pass";
+  box.innerHTML = `<input type="password" placeholder="Mot de passe" autocomplete="off" /><button type="submit">Rejoindre</button>`;
+  const input = box.querySelector("input")!;
+  box.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (input.value) void joinWifi(n, input.value);
+  });
+  if (kept) input.value = kept.value;
+  if (!kept || kept.focused) requestAnimationFrame(() => input.focus());
+  if (detailErr) {
+    const p = document.createElement("p");
+    p.className = "dt-err";
+    p.textContent = detailErr;
+    box.append(p);
+  }
+  return box;
+}
+
+async function joinWifi(n: WifiNet, password?: string) {
+  if (n.connected) {
+    // Comme sur Mac : un clic sur le réseau déjà connecté ne fait rien.
+    return;
+  }
+  busy = n.ssid;
+  detailErr = "";
+  renderDetail();
+  try {
+    const r = await invoke<string>("wifi_connect", { ssid: n.ssid, password: password ?? null });
+    if (r === "password") {
+      if (password) detailErr = "Mot de passe incorrect";
+      askPass = n.ssid;
+    } else {
+      askPass = "";
+      nets = nets.map((x) => ({ ...x, connected: x.ssid === n.ssid }));
+      status = await invoke<Status>("status_get").catch(() => status);
+      renderStatus();
+    }
+  } catch (e) {
+    detailErr = String(e);
+    askPass = n.secured ? n.ssid : "";
+  }
+  busy = "";
+  renderCC();
+}
+
+$("dt-switch").addEventListener("click", async () => {
+  if (!detail) return;
+  await toggleRadio(detail);
+  void loadDetail();
+});
+$("dt-foot").addEventListener("click", () => {
+  const target = detail === "wifi" ? "ms-settings:network-wifi" : "ms-settings:bluetooth";
+  closeAll();
+  void invoke("launcher_open", { target });
+});
 $("t-quick").addEventListener("click", () => { closeAll(); void invoke("shell_action", { name: "quick" }); });
 $("t-dnd").addEventListener("click", () => {
   const on = !status?.dnd;

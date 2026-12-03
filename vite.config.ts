@@ -26,6 +26,7 @@ export default defineConfig({
         karaoke: resolve(root, "karaoke/index.html"),
         hud: resolve(root, "hud/index.html"),
         launchpad: resolve(root, "launchpad/index.html"),
+        screensaver: resolve(root, "screensaver/index.html"),
         snap: resolve(root, "snap/index.html"),
         mission: resolve(root, "mission/index.html"),
         shot: resolve(root, "shot/index.html"),

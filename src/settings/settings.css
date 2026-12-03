@@ -1613,3 +1613,58 @@ h2,
   gap: 8px;
 }
 .module-icon[data-id="mission"] { --tile: linear-gradient(160deg, #5e5ce6, #3634a3); }
+
+/* ---------- À propos (comme « À propos de ce Mac ») ---------- */
+.nav-item[data-page="about"] { --tile: linear-gradient(160deg, #a1a1a6, #7c7c80); }
+.about {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 40px;
+}
+.about-icon {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #3a3a42, #18181c);
+  color: #ffb340;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2), 0 14px 30px -10px rgba(0, 0, 0, 0.6);
+}
+.about-icon svg {
+  width: 60px;
+  height: 60px;
+}
+.about h1 {
+  margin: 18px 0 2px;
+  font-size: 26px;
+}
+.about-version {
+  margin: 0;
+  color: var(--sola-text-muted);
+  font-size: 13px;
+}
+.about-desc {
+  margin: 14px 0 22px;
+  font-size: 13px;
+}
+.about-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.about-status {
+  min-height: 18px;
+  margin: 14px 0 0;
+  color: var(--sola-text-muted);
+  font-size: 12px;
+}
+.about-credits {
+  margin-top: 40px;
+  color: var(--sola-text-muted);
+  font-size: 11px;
+}
+.module-icon[data-id="screensaver"] { --tile: linear-gradient(160deg, #ff9f0a, #ff6b2c); }

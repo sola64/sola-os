@@ -68,6 +68,11 @@ import i_nav_widgets from "@phosphor-icons/core/fill/layout-fill.svg?raw";
 import i_nav_hud from "@phosphor-icons/core/fill/speaker-high-fill.svg?raw";
 import i_nav_snap from "@phosphor-icons/core/fill/square-split-horizontal-fill.svg?raw";
 import i_nav_mission from "@phosphor-icons/core/fill/squares-four-fill.svg?raw";
+import i_nav_about from "@phosphor-icons/core/fill/info-fill.svg?raw";
+import i_nav_screensaver from "@phosphor-icons/core/fill/clock-fill.svg?raw";
+import i_night from "@phosphor-icons/core/fill/sun-horizon-fill.svg?raw";
+import i_padlock from "@phosphor-icons/core/fill/lock-fill.svg?raw";
+import i_caret_left from "@phosphor-icons/core/regular/caret-left.svg?raw";
 import i_nav_general from "@phosphor-icons/core/fill/gear-six-fill.svg?raw";
 import i_nav_notch from "@phosphor-icons/core/fill/device-mobile-camera-fill.svg?raw";
 import i_nav_switcher from "@phosphor-icons/core/fill/browsers-fill.svg?raw";
@@ -173,6 +178,11 @@ const RAW = {
   "nav-hud": i_nav_hud,
   "nav-snap": i_nav_snap,
   "nav-mission": i_nav_mission,
+  "nav-about": i_nav_about,
+  "nav-screensaver": i_nav_screensaver,
+  "night": i_night,
+  "padlock": i_padlock,
+  "caret-left": i_caret_left,
   "nav-general": i_nav_general,
   "nav-notch": i_nav_notch,
   "nav-switcher": i_nav_switcher,

@@ -70,6 +70,7 @@ const ICONS: Record<string, string> = {
   hud: "nav-hud",
   snap: "nav-snap",
   mission: "nav-mission",
+  screensaver: "nav-screensaver",
 }
 
 // ---------- navigation ----------
@@ -101,6 +102,43 @@ function setupNav() {
     if (active) move(active);
   });
   return go;
+}
+
+// ---------- À propos ----------
+function setupAbout() {
+  const status = $("about-status");
+  $("about-site").addEventListener("click", () => void invoke("launcher_open", { target: "https://github.com/sola64/sola-os" }));
+  $("about-bug").addEventListener("click", async () => {
+    try {
+      await invoke("bug_report");
+      status.textContent = "Rapport créé dans Téléchargements.";
+    } catch (e) {
+      status.textContent = String(e);
+    }
+  });
+  const btn = $("about-update");
+  let ready = false;
+  btn.addEventListener("click", async () => {
+    btn.setAttribute("disabled", "");
+    try {
+      if (ready) {
+        status.textContent = "Installation… Sola OS va redémarrer.";
+        await invoke("update_install");
+        return;
+      }
+      status.textContent = "Recherche…";
+      const u = await invoke<{ configured: boolean; current: string; available: string | null }>("update_check");
+      if (u.available) {
+        ready = true;
+        status.textContent = `La version ${u.available} est disponible.`;
+        btn.textContent = "Installer et redémarrer";
+      } else status.textContent = "Sola OS est à jour.";
+    } catch {
+      status.textContent = "Impossible de vérifier pour le moment.";
+    } finally {
+      btn.removeAttribute("disabled");
+    }
+  });
 }
 
 // ---------- recherche (comme les Réglages du Mac) ----------
@@ -686,6 +724,26 @@ function renderCorners() {
   );
 }
 
+// ---------- Économiseur d'écran ----------
+function renderSaver() {
+  const m = snap.modules.find((x) => x.id === "screensaver") as ModuleInfo<{ minutes: number }> | undefined;
+  const box = $("saver-options");
+  if (!m) return box.replaceChildren();
+  const row = (title: string, sub: string, control: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)), control);
+  const delay = h("select", { class: "select" }) as HTMLSelectElement;
+  for (const n of [1, 2, 3, 5, 10, 15, 20, 30, 60]) {
+    const o = h("option", { value: n }, n === 60 ? "1 heure" : `${n} min`) as HTMLOptionElement;
+    o.selected = (m.options.minutes ?? 5) === n;
+    delay.append(o);
+  }
+  delay.addEventListener("change", () => void api.setModuleOptions("screensaver", { minutes: Number(delay.value) }));
+  box.replaceChildren(
+    row("Économiseur d'écran", "L'heure en grand sur ton fond d'écran flouté. Jamais pendant un jeu ou une vidéo.", switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
+    row("Démarrer après", "Sans toucher à la souris ni au clavier.", h("div", { class: "row-end" }, delay, h("button", { class: "btn", onclick: () => void invoke("screensaver_preview") }, "Aperçu"))),
+  );
+}
+
 // ---------- Widgets ----------
 function renderWidgets() {
   const m = snap.modules.find((x) => x.id === "widgets");
@@ -966,6 +1024,7 @@ function renderGeneral() {
   sw.setAttribute("aria-checked", String(snap.autostart));
   $("themes-dir").textContent = snap.themesDir;
   $("version").textContent = `Sola OS ${snap.version}`;
+  $("about-version").textContent = `Version ${snap.version}`;
 }
 
 function setupGeneral() {
@@ -1059,6 +1118,7 @@ async function refresh(full = true) {
     renderWidgets();
     renderMenubar();
     renderCorners();
+    renderSaver();
   }
   await refreshNotch();
 }
@@ -1066,7 +1126,13 @@ async function refresh(full = true) {
 async function main() {
   document.addEventListener("contextmenu", (e) => e.preventDefault());
   await initTheme();
-  setupSearch(setupNav());
+  const go = setupNav();
+  setupSearch(go);
+  setupAbout();
+  // Ouverture directe sur une page (ex. « À propos de Sola OS » dans le menu du logo).
+  const pending = await invoke<string | null>("settings_take_page").catch(() => null);
+  if (pending) go(pending);
+  await on<string>("settings://go", (p) => go(p));
   setupGeneral();
   await refresh();
   // Premier lancement : l'accueil en 3 étapes (une seule fois).

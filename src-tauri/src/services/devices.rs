@@ -539,3 +539,61 @@ fn dualsense(allow_full_mode: bool) -> Vec<Battery> {
 fn dualsense(_: bool) -> Vec<Battery> {
     Vec::new()
 }
+
+// ---------------------------------------------------------------- appareils jumelés (Centre de contrôle)
+
+#[derive(serde::Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Paired {
+    pub name: String,
+    pub connected: bool,
+    pub icon: String,
+}
+
+/// Appareils Bluetooth jumelés (classiques et Low Energy, un par appareil), connectés en premier.
+#[cfg(windows)]
+pub fn paired() -> Vec<Paired> {
+    use std::collections::HashMap;
+    use windows::core::{Interface, GUID, HSTRING};
+    use windows::Devices::Bluetooth::{BluetoothDevice, BluetoothLEDevice};
+    use windows::Devices::Enumeration::DeviceInformation;
+    use windows::Foundation::IReference;
+
+    const AEP_CONTAINER: &str = "System.Devices.Aep.ContainerId";
+    const AEP_CONNECTED: &str = "System.Devices.Aep.IsConnected";
+    super::winrt::com_init();
+    let run = || -> windows::core::Result<Vec<Paired>> {
+        let props = windows_collections::IIterable::<HSTRING>::from(vec![HSTRING::from(AEP_CONTAINER), HSTRING::from(AEP_CONNECTED)]);
+        let mut by: HashMap<GUID, Paired> = HashMap::new();
+        let mut loose = Vec::new();
+        for sel in [BluetoothDevice::GetDeviceSelectorFromPairingState(true)?, BluetoothLEDevice::GetDeviceSelectorFromPairingState(true)?] {
+            for ep in DeviceInformation::FindAllAsyncAqsFilterAndAdditionalProperties(&sel, &props)?.join()? {
+                let p = ep.Properties()?;
+                let connected = p
+                    .Lookup(&HSTRING::from(AEP_CONNECTED))
+                    .ok()
+                    .and_then(|i| i.cast::<IReference<bool>>().ok())
+                    .and_then(|r| r.Value().ok())
+                    .unwrap_or(false);
+                let name = clean(&ep.Name()?.to_string());
+                let item = Paired { icon: device_icon(&name).into(), name, connected };
+                match p.Lookup(&HSTRING::from(AEP_CONTAINER)).ok().and_then(|i| i.cast::<IReference<GUID>>().ok()).and_then(|r| r.Value().ok()) {
+                    Some(g) => {
+                        let e = by.entry(g).or_insert_with(|| item.clone());
+                        e.connected |= item.connected;
+                    }
+                    None => loose.push(item),
+                }
+            }
+        }
+        let mut out: Vec<Paired> = by.into_values().chain(loose).collect();
+        out.sort_by(|a, b| b.connected.cmp(&a.connected).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        out.dedup_by(|a, b| a.name == b.name);
+        Ok(out)
+    };
+    run().unwrap_or_default()
+}
+#[cfg(not(windows))]
+pub fn paired() -> Vec<Paired> {
+    Vec::new()
+}

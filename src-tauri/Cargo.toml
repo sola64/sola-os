@@ -1,6 +1,6 @@
 [package]
 name = "sola-os"
-version = "0.2.3"
+version = "0.2.4"
 description = "Sola OS — surcouche de bureau pour Windows 11"
 edition = "2021"
 
@@ -69,6 +69,8 @@ windows = { version = "0.62", features = [
   "Win32_Devices_Display",
   "Networking_Connectivity",
   "Devices_Radios",
+  "Devices_WiFi",
+  "Security_Credentials",
   "UI_Notifications",
   "UI_Notifications_Management",
   "ApplicationModel",
