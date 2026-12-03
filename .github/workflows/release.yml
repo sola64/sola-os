@@ -1,0 +1,73 @@
+# Publication automatique de Sola OS.
+#
+# À chaque « git push » sur main : si la version de src-tauri/tauri.conf.json n'a pas encore
+# de release, GitHub construit l'installateur sur Windows, le signe (clé dans le secret
+# TAURI_SIGNING_PRIVATE_KEY) et publie la release « vX.Y.Z » avec latest.json pour les mises à jour.
+# Sinon (même version), rien n'est publié.
+
+name: Publier une version
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version à publier
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          "version=$v" >> $env:GITHUB_OUTPUT
+          gh release view "v$v" --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "La release v$v existe déjà : rien à publier."
+            "skip=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "Nouvelle version : v$v"
+            "skip=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.skip == 'false'
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.version.outputs.skip == 'false'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.version.outputs.skip == 'false'
+        with:
+          workspaces: src-tauri
+
+      - name: Dépendances
+        if: steps.version.outputs.skip == 'false'
+        run: npm ci
+
+      - name: Construire, signer et publier
+        if: steps.version.outputs.skip == 'false'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        with:
+          tagName: v__VERSION__
+          releaseName: Sola OS __VERSION__
+          releaseBody: ${{ github.event.head_commit.message }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          args: --config "{\"bundle\":{\"createUpdaterArtifacts\":true}}"
