@@ -360,11 +360,6 @@ type Field =
   | { key: keyof IslandOptions; kind: "range"; title: string; sub: string; min: number; max: number; step: number; unit: string };
 
 const ISLAND_FIELDS: Field[] = [
-  { key: "glass", kind: "switch", title: "Liquid Glass", sub: "Effet de verre sur ce qu'il y a derrière. L'élément devient invisible dans les captures d'écran." },
-  { key: "captureVisible", kind: "switch", title: "Visible en capture et en stream", sub: "Apparaît dans les captures et les streams (Discord, OBS). Remplace le verre par un fond translucide." },
-  { key: "glassBlur", kind: "range", title: "Flou du verre", sub: "0 = verre clair, 1 = verre dépoli.", min: 0, max: 1, step: 0.05, unit: "" },
-  { key: "glassRefraction", kind: "range", title: "Déformation des bords", sub: "Intensité de la déformation sur les bords.", min: 0, max: 1, step: 0.05, unit: "" },
-  { key: "bgOpacity", kind: "range", title: "Opacité du fond", sub: "Avec l'effet de verre : plus bas, plus de verre visible.", min: 0, max: 100, step: 5, unit: "%" },
   { key: "allScreens", kind: "switch", title: "Sur tous les écrans", sub: "Une Island en haut de chaque écran (sinon : seulement l'écran principal)." },
   { key: "expandOnHover", kind: "switch", title: "Agrandir au survol", sub: "Affiche la date, la semaine et la progression du jour." },
   { key: "showSeconds", kind: "switch", title: "Secondes dans la pilule", sub: "Affiche hh:mm:ss au repos." },

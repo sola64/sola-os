@@ -1597,3 +1597,145 @@
   border-radius: 6px;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
 }
+
+/* =====================================================================================
+   Dynamic Island : noire et opaque dans tous les thèmes, texte blanc, sans verre ni orange.
+   ===================================================================================== */
+.island,
+.island.glass,
+.island.attached,
+.island.attached.glass {
+  --sola-text: #f5f5f7;
+  --sola-text-muted: rgba(245, 245, 247, 0.55);
+  --sola-surface-raised: rgba(255, 255, 255, 0.07);
+  --sola-surface-hover: rgba(255, 255, 255, 0.12);
+  --sola-border: rgba(255, 255, 255, 0.08);
+  --sola-accent: #ffffff;
+  background: #000;
+  color: #f5f5f7;
+  box-shadow: 0 calc(6px + var(--p) * 14px) calc(18px + var(--p) * 30px) -8px rgba(0, 0, 0, 0.6);
+}
+
+/* Au repos, en encoche : rien dedans (l'heure est dans la barre), seulement les points caméra/micro. */
+.island.attached .clock-layer {
+  display: none;
+}
+.pulse {
+  display: none;
+}
+
+/* Activités compactes : icône blanche, discrète. */
+.a-icon {
+  background: rgba(255, 255, 255, 0.14);
+}
+.a-icon svg {
+  color: var(--act);
+}
+.a-trail {
+  color: #f5f5f7;
+}
+.a-trail .bar {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Musique en encoche : pochette à gauche, ondes à droite, pas de texte (comme sur iPhone). */
+.island.attached .act-layer.music {
+  left: 0;
+  right: 0;
+  width: auto;
+  transform: none;
+  justify-content: space-between;
+  padding: 0 10px;
+}
+.island.attached .act-layer.music .a-text {
+  display: none;
+}
+.island.attached .act-layer.music .a-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+/* Notification : grande pilule, icône d'appli carrée arrondie, titre gras, texte gris. */
+.act-layer.banner {
+  gap: 12px;
+  padding: 0 22px 0 16px;
+}
+.act-layer.banner .a-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.act-layer.banner .a-icon.art {
+  border-radius: 11px;
+}
+.act-layer.banner .a-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.act-layer.banner .a-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.act-layer.banner .a-sub {
+  margin-top: 1px;
+  font-size: 13px;
+  color: rgba(245, 245, 247, 0.6);
+}
+
+/* Ouverte : barre d'onglets discrète (icônes seules, un point sous l'onglet actif). */
+.tabbar {
+  background: none;
+  box-shadow: none;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.tab-ind {
+  top: auto;
+  bottom: -1px;
+  height: 4px;
+  width: 4px !important;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #f5f5f7;
+  box-shadow: none;
+}
+.tab {
+  padding: 0 10px;
+  color: rgba(245, 245, 247, 0.42);
+}
+.tab:hover {
+  color: rgba(245, 245, 247, 0.8);
+}
+.tab.active {
+  color: #f5f5f7;
+}
+.tab.active svg {
+  color: #f5f5f7;
+}
+.tab > span,
+.tab.active > span {
+  display: none;
+}
+.tab svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Cartes de l'onglet Aujourd'hui : un gris très léger sur le noir. */
+.wx,
+.agenda {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  border-radius: 16px;
+}
+/* Musique en encoche : marges symétriques, la place des points caméra/micro réservée à droite. */
+.island.attached .act-layer.music {
+  padding: 0 calc(14px + var(--dots, 0px)) 0 14px;
+}
+
+/* Encoche (28 px) : points caméra/micro centrés en hauteur. */
+.island.attached .pdots {
+  top: 10px;
+}

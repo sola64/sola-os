@@ -40,8 +40,9 @@ let menubarOn = false;
 const attached = () => menubarOn && opts.attachToMenubar !== false;
 /** Distance réelle au haut de l'écran. */
 const topOffset = () => (attached() ? 0 : opts.offsetY + (menubarOn ? BAR_H : 0));
-const BANNER_H = 62;
-const EXPANDED_W = 372;
+const BANNER_H = 76; // notification : une grande pilule, comme sur iPhone
+const EXPANDED_W = 400;
+const NOTCH_W = 176; // encoche au repos (collée à la barre), comme celle d'un MacBook
 const TABBAR_H = 42;
 const TAB_HEIGHT: Record<Tab, number> = {
   today: 172 + TABBAR_H,
@@ -164,11 +165,15 @@ function isOpen() {
 }
 
 function compactWidth() {
+  // En encoche, pas d'horloge (l'heure est déjà dans la barre) : une largeur fixe et sobre.
+  if (attached()) return NOTCH_W;
   return opts.compactWidth + (opts.showSeconds ? 26 : 0) + (opts.format24h ? 0 : 22);
 }
 
 function islandRadius() {
-  return currentTheme()?.radius.island ?? 22;
+  // Grands arrondis, comme la Dynamic Island ouverte (le thème ne change plus sa forme).
+  void currentTheme;
+  return 34;
 }
 
 function update() {
@@ -190,7 +195,11 @@ function update() {
     const banner = isBanner(cur.kind);
     h = banner ? BANNER_H : attached() ? BAR_H : COMPACT_H;
     const natural = act.offsetWidth; // largeur réelle du contenu (max-content)
-    w = banner ? Math.min(440, Math.max(280, natural)) : Math.min(400, Math.max(compactWidth(), natural)) + dotsWidth();
+    w = banner
+      ? Math.min(460, Math.max(340, natural))
+      : attached() && cur.kind === "music"
+        ? NOTCH_W + 84 + dotsWidth() // pochette d'un côté de l'encoche, ondes de l'autre
+        : Math.min(400, Math.max(compactWidth(), natural)) + dotsWidth();
     r = banner ? Math.min(islandRadius() + 6, h / 2) : attached() ? 10 : h / 2;
   } else {
     w = compactWidth() + dotsWidth();
@@ -232,7 +241,8 @@ function renderActivity(a: Activity | null) {
     return;
   }
   const isNew = a.id !== shownId;
-  island.style.setProperty("--act", a.accent || "var(--sola-accent)");
+  // Pas d'orange : blanc par défaut, la couleur de la pochette pour la musique.
+  island.style.setProperty("--act", a.accent || "#fff");
   act.classList.toggle("banner", isBanner(a.kind));
   act.classList.toggle("music", a.kind === "music");
   act.classList.toggle("device", a.kind === "device");
@@ -753,7 +763,8 @@ function moveTabIndicator() {
   const b = tabs.find((x) => x.dataset.tab === tab);
   if (!b) return;
   tabInd.style.width = `${b.offsetWidth}px`;
-  tabInd.style.transform = `translateX(${b.offsetLeft}px)`;
+  // Un point centré sous l'icône active (la largeur est fixée par le CSS).
+  tabInd.style.transform = `translateX(${b.offsetLeft + b.offsetWidth / 2}px)`;
 }
 
 tabs.forEach((b) =>
@@ -787,7 +798,8 @@ function applyPlacement() {
   document.documentElement.style.setProperty("--offset-y", `${topOffset()}px`);
   island.classList.toggle("attached", attached());
   // Encoche noire et opaque : le Liquid Glass ne se verrait pas, on l'éteint (économie).
-  applyGlassOptions(attached() ? { ...opts, glass: false } : opts);
+  // Noire et opaque, comme sur iPhone : jamais d'effet de verre (et rien à capturer derrière).
+  applyGlassOptions({ ...opts, glass: false });
 }
 
 /** La barre des menus est-elle active sur l'écran de cette Island ? */
