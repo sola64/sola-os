@@ -31,10 +31,16 @@ fn refresh() {
     let app = crate::modules::screens::app();
     let cfg = crate::config::get(app);
     let on = |id: &str| cfg.modules.get(id).is_some_and(|m| m.enabled);
+    // Rideau de verrouillage Sola resté affiché pendant la veille : Windows verrouille (si ce n'est
+    // pas déjà fait) et le rideau s'efface ; sinon il faudrait déverrouiller deux fois au réveil.
+    if crate::modules::lockscreen::active() {
+        crate::modules::lockscreen::unlock(app);
+    }
+    let lock_prefix = crate::modules::window_label("lock-");
     for (label, w) in app.webview_windows() {
         // Toutes les fenêtres de Sola : une page restée figée bloque sinon ses clics (barre des menus)
         // ou ses raccourcis (Alt+Tab avalé sans que la bascule n'apparaisse).
-        if label.starts_with("module-") && !label.starts_with(&crate::modules::window_label("screensaver")) {
+        if label.starts_with("module-") && !label.starts_with(&crate::modules::window_label("screensaver")) && !label.starts_with(&lock_prefix) {
             let _ = w.eval("location.reload()");
         }
     }

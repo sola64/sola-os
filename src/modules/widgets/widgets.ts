@@ -505,17 +505,19 @@ async function main() {
     render();
   });
 
+  // D'abord écouter, puis lire l'état : une mise à jour arrivée entre les deux n'est plus perdue
+  // (la météo restait « Indisponible » 15 min après un démarrage).
+  await on<Weather | null>(EVENTS.weather, (w) => { weather = w; refresh("weather"); });
+  await on<CalendarEvent[]>(EVENTS.calendar, (e) => { events = e; refresh("calendar"); });
+  await on<MusicState>(EVENTS.music, (m) => { music = m; refresh("music"); });
+  await on<{ dataUrl: string | null }>(EVENTS.musicArt, (x) => { art = x.dataUrl; refresh("music"); });
+  await on<DevicesState>(EVENTS.devices, (d) => { devices = d; refresh("batteries"); });
   weather = await api.weatherState();
   events = await api.calendarEvents();
   music = await api.musicState();
   const a = await api.musicArt();
   art = a;
   devices = await api.devicesState();
-  await on<Weather | null>(EVENTS.weather, (w) => { weather = w; refresh("weather"); });
-  await on<CalendarEvent[]>(EVENTS.calendar, (e) => { events = e; refresh("calendar"); });
-  await on<MusicState>(EVENTS.music, (m) => { music = m; refresh("music"); });
-  await on<{ dataUrl: string | null }>(EVENTS.musicArt, (x) => { art = x.dataUrl; refresh("music"); });
-  await on<DevicesState>(EVENTS.devices, (d) => { devices = d; refresh("batteries"); });
   await on<typeof stats>("sola://system", (s) => { stats = s; refresh("system"); });
 
   await loadWallpaper();

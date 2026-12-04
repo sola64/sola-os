@@ -1356,11 +1356,12 @@ function renderWxEv() {
 }
 
 async function initWxEv() {
+  // D'abord écouter, puis lire l'état (aucune mise à jour perdue au démarrage).
+  await on<Weather | null>(EVENTS.weather, (w) => { barWeather = w; renderWxEv(); });
+  await on<CalendarEvent[]>(EVENTS.calendar, (e) => { barEvents = e; renderWxEv(); });
   barWeather = await api.weatherState().catch(() => null);
   barEvents = await api.calendarEvents().catch(() => []);
   renderWxEv();
-  await on<Weather | null>(EVENTS.weather, (w) => { barWeather = w; renderWxEv(); });
-  await on<CalendarEvent[]>(EVENTS.calendar, (e) => { barEvents = e; renderWxEv(); });
   setInterval(renderWxEv, 30_000); // « Dans 15 min » reste juste
   $("wx").addEventListener("click", () => void toggleNC());
   $("ev").addEventListener("click", () => void toggleNC());
@@ -1394,16 +1395,17 @@ async function main() {
   renderStatus();
   await on<Status>("sola://status", (s) => { status = s; renderStatus(); });
 
+  await on<Volume>(EVENTS.volume, (v) => { volume = v; renderVolume(); });
   volume = await invoke<Volume>("volume_get");
   renderVolume();
-  await on<Volume>(EVENTS.volume, (v) => { volume = v; renderVolume(); });
 
+  // Écouter avant de lire : une pochette envoyée pendant le démarrage n'est plus perdue.
+  await on<MusicState>(EVENTS.music, (m) => { music = m; renderMusicItem(); });
+  await on<{ dataUrl: string | null }>(EVENTS.musicArt, (x) => setArt(x.dataUrl));
   music = await api.musicState();
   const art = await api.musicArt();
   setArt(art);
   renderMusicItem();
-  await on<MusicState>(EVENTS.music, (m) => { music = m; renderMusicItem(); });
-  await on<{ dataUrl: string | null }>(EVENTS.musicArt, (x) => setArt(x.dataUrl));
 
   renderClock();
   // Aligné sur la seconde pour que l'heure change pile au bon moment.
