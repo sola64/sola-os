@@ -1011,8 +1011,10 @@ pub fn icons_set(value: String) {
 
 // ---------- Launchpad ----------
 
+/// Asynchrone exprès : une commande « normale » s'exécute SUR le thread principal, et y créer la
+/// fenêtre du Launchpad (première ouverture) bloquait Sola OS pour de bon (barre, Dock… figés).
 #[tauri::command]
-pub fn launchpad_toggle() {
+pub async fn launchpad_toggle() {
     let app = crate::modules::screens::app();
     crate::modules::screens::on_main(app, crate::modules::launchpad::toggle);
 }
