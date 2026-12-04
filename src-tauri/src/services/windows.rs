@@ -68,6 +68,36 @@ mod win {
         GW_OWNER, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     };
 
+    /// Les applis « modernes » (Paramètres, Calculatrice, Photos…) sont hébergées par
+    /// ApplicationFrameHost.exe : la vraie appli est la fenêtre enfant Windows.UI.Core.CoreWindow.
+    /// Réduite, Windows la détache : on se souvient de la dernière vue pour ce cadre.
+    pub fn real_exe(hwnd: HWND, exe: String) -> String {
+        use std::collections::HashMap;
+        use std::sync::Mutex;
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+        static SEEN: Mutex<Option<HashMap<isize, String>>> = Mutex::new(None);
+        if !exe.to_lowercase().ends_with("applicationframehost.exe") {
+            return exe;
+        }
+        let key = hwnd.0 as isize;
+        let child = unsafe { FindWindowExW(Some(hwnd), None, w!("Windows.UI.Core.CoreWindow"), None) }.ok();
+        if let Some(c) = child {
+            let mut pid = 0u32;
+            unsafe { GetWindowThreadProcessId(c, Some(&mut pid)) };
+            if let Some(real) = exe_of(pid) {
+                let mut g = SEEN.lock().unwrap();
+                let map = g.get_or_insert_with(HashMap::new);
+                if map.len() > 200 {
+                    map.clear();
+                }
+                map.insert(key, real.clone());
+                return real;
+            }
+        }
+        SEEN.lock().unwrap().as_ref().and_then(|m| m.get(&key).cloned()).unwrap_or(exe)
+    }
+
     pub fn exe_of(pid: u32) -> Option<String> {
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
@@ -114,6 +144,7 @@ mod win {
                 return true.into();
             }
             let Some(exe) = exe_of(pid) else { return true.into() };
+            let exe = real_exe(hwnd, exe);
             let file = exe.rsplit('\\').next().unwrap_or("").to_lowercase();
             if file == "textinputhost.exe" || file == "applicationframehost.exe" && n == 0 {
                 return true.into();
@@ -337,4 +368,15 @@ pub fn app_icon(app: &AppHandle, path: &str) -> Option<String> {
     let png = super::favorites::extract_icon(Path::new(path), 96)?;
     std::fs::write(&file, png).ok()?;
     Some(file.to_string_lossy().to_string())
+}
+
+/// Exe de l'appli d'une fenêtre (la vraie appli pour Paramètres, Calculatrice… au lieu d'ApplicationFrameHost).
+pub fn exe_of_window(hwnd: isize, pid: u32) -> Option<String> {
+    #[cfg(windows)]
+    return win::exe_of(pid).map(|e| win::real_exe(windows::Win32::Foundation::HWND(hwnd as _), e));
+    #[cfg(not(windows))]
+    {
+        let _ = (hwnd, pid);
+        None
+    }
 }

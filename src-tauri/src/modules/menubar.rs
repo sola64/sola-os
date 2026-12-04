@@ -311,7 +311,7 @@ fn track_foreground(app: &AppHandle) {
         let next = if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
             ActiveApp { name: "Bureau".into(), exe: String::new(), hwnd: String::new() }
         } else {
-            let exe = crate::services::windows::exe_of_pid(pid).unwrap_or_default();
+            let exe = crate::services::windows::exe_of_window(fg.0 as isize, pid).unwrap_or_default();
             let name = if exe.is_empty() { "Application".into() } else { crate::services::windows::app_name(app, &exe) };
             ActiveApp { name, exe, hwnd: (fg.0 as isize).to_string() }
         };
