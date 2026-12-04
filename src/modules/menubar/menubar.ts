@@ -1147,9 +1147,11 @@ function renderVolume() {
   renderCC();
 }
 
+let islandHasMusic = false;
+
 function renderMusicItem() {
   const el = $("music");
-  const show = !!music?.playing && !!(music.title || music.artist);
+  const show = !!music?.playing && !!(music.title || music.artist) && !islandHasMusic;
   el.hidden = !show;
   if (show && music) {
     const t = document.createElement("span");
@@ -1427,6 +1429,10 @@ async function refreshIslandOn() {
   const snap = await api.snapshot().catch(() => null);
   const isl = snap?.modules.find((m) => m.id === "island");
   islandOn = !!isl && isl.enabled; // masquée au profit de NotchIsland : il y a quand même une encoche au centre
+  // L'Island collée à la barre affiche déjà le morceau en cours : pas de doublon à droite.
+  const io = (isl?.options ?? {}) as { attachToMenubar?: boolean; engine?: string };
+  islandHasMusic = islandOn && io.attachToMenubar !== false && io.engine !== "notchisland";
+  if (music) renderMusicItem();
   queueFit();
 }
 void refreshIslandOn();

@@ -1,6 +1,6 @@
 [package]
 name = "sola-os"
-version = "0.2.9"
+version = "0.2.10"
 description = "Sola OS — surcouche de bureau pour Windows 11"
 edition = "2021"
 
