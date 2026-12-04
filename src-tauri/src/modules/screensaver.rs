@@ -76,10 +76,15 @@ fn input_times() -> (u32, u32) {
 
 fn watch() {
     let app = super::screens::app();
+    let mut pads = PadWatch::default();
     loop {
         let shown = SHOWN.load(Ordering::SeqCst);
         std::thread::sleep(Duration::from_millis(if shown { 150 } else { 2000 }));
-        let (last, now) = input_times();
+        let (mut last, now) = input_times();
+        // Une manette ne compte pas comme une saisie pour Windows : on la surveille nous-mêmes.
+        if let Some(t) = pads.activity(now) {
+            last = if now.wrapping_sub(t) < now.wrapping_sub(last) { t } else { last };
+        }
         if shown {
             // Une saisie après l'affichage (avec un court délai pour le bouton « Aperçu ») le ferme.
             let at = SHOWN_AT.load(Ordering::SeqCst);
@@ -103,6 +108,11 @@ static PREVIEW: AtomicBool = AtomicBool::new(false);
 /// Pas pendant un jeu, une vidéo en plein écran, ni une vidéo qui joue dans un navigateur ou un lecteur.
 fn allowed(app: &AppHandle) -> bool {
     if super::hotcorners::fullscreen_app() || super::hotcorners::exclusive_fullscreen() {
+        return false;
+    }
+    // Une appli demande à Windows de garder l'écran allumé (vidéo, jeu, présentation…) : comme
+    // l'économiseur de Windows, on n'apparaît pas.
+    if display_required() {
         return false;
     }
     let st = app.state::<crate::services::music::MusicService>().state.lock().unwrap().clone();
@@ -210,4 +220,59 @@ fn show_no_activate(win: &tauri::WebviewWindow) {
     }
     #[cfg(not(windows))]
     let _ = win.show();
+}
+
+/// Une appli a-t-elle demandé que l'écran reste allumé (ES_DISPLAY_REQUIRED) ?
+#[cfg(windows)]
+fn display_required() -> bool {
+    use windows::Win32::System::Power::{CallNtPowerInformation, SystemExecutionState};
+    let mut state: u32 = 0;
+    let ok = unsafe {
+        CallNtPowerInformation(SystemExecutionState, None, 0, Some(&mut state as *mut u32 as *mut core::ffi::c_void), 4)
+    };
+    ok.is_ok() && state & 0x2 != 0
+}
+#[cfg(not(windows))]
+fn display_required() -> bool {
+    false
+}
+
+/// Activité des manettes (XInput : manettes Xbox et celles que Steam présente comme telles).
+#[derive(Default)]
+struct PadWatch {
+    packets: [u32; 4],
+    last_active: Option<u32>,
+}
+
+impl PadWatch {
+    /// Instant (GetTickCount) du dernier mouvement de manette vu, s'il y en a eu un.
+    fn activity(&mut self, now: u32) -> Option<u32> {
+        #[cfg(windows)]
+        {
+            use windows::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
+            for i in 0..4u32 {
+                let mut st = XINPUT_STATE::default();
+                if unsafe { XInputGetState(i, &mut st) } == 0 {
+                    if st.dwPacketNumber != self.packets[i as usize] {
+                        if self.packets[i as usize] != 0 {
+                            self.last_active = Some(now);
+                        }
+                        self.packets[i as usize] = st.dwPacketNumber;
+                    }
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = now;
+        self.last_active
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore]
+    fn live_display_required() {
+        println!("ECRAN_REQUIS {}", super::display_required());
+    }
 }
