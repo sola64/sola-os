@@ -32,8 +32,15 @@ pub fn pending() -> Option<(String, i64)> {
 /// Rectangle (pixels réels) de l'écran de la dernière capture : pour placer la vignette.
 static MON: Mutex<(i32, i32, i32, i32)> = Mutex::new((0, 0, 0, 0));
 
+/// Dernière vignette : la page la demande à son chargement (première capture : elle n'était pas prête).
+static LAST_THUMB: Mutex<Option<Thumb>> = Mutex::new(None);
+
+pub fn thumb_pending() -> Option<Thumb> {
+    LAST_THUMB.lock().unwrap().take()
+}
+
 #[derive(Serialize, Clone)]
-struct Thumb {
+pub struct Thumb {
     path: String,
     image: String,
 }
@@ -211,6 +218,7 @@ fn show_thumb(app: &AppHandle, path: PathBuf, png: &[u8]) {
     use base64::Engine;
     let image = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png));
     let payload = Thumb { path: path.to_string_lossy().to_string(), image };
+    *LAST_THUMB.lock().unwrap() = Some(payload.clone());
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
         let app = &app2;
@@ -253,6 +261,7 @@ fn show_thumb(app: &AppHandle, path: PathBuf, png: &[u8]) {
 }
 
 pub fn hide_thumb(app: &AppHandle) {
+    *LAST_THUMB.lock().unwrap() = None;
     if let Some(w) = app.get_webview_window(&thumb_label()) {
         let _ = w.hide();
     }

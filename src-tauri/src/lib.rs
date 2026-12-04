@@ -110,6 +110,7 @@ pub fn run() {
             commands::tray_quit,
             commands::lights_action,
             commands::shot_pending,
+            commands::shot_thumb_pending,
             commands::appmenu_list,
             commands::appmenu_sub,
             commands::appmenu_run,

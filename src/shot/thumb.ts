@@ -56,13 +56,17 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 async function main() {
   await initTheme();
-  await on<{ path: string; image: string }>("shot://thumb", (t) => {
+  const show = (t: { path: string; image: string }) => {
     path = t.path;
     img.src = t.image;
     thumb.classList.remove("in");
     requestAnimationFrame(() => requestAnimationFrame(() => thumb.classList.add("in")));
     arm();
-  });
+  };
+  await on<{ path: string; image: string }>("shot://thumb", show);
+  // Première capture : la page vient d'être créée et a pu manquer la vignette.
+  const t = await invoke<{ path: string; image: string } | null>("shot_thumb_pending").catch(() => null);
+  if (t) show(t);
 }
 
 void main();

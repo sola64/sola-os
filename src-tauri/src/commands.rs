@@ -1256,3 +1256,9 @@ pub async fn lights_action(kind: String) {
 pub fn shot_pending() -> Option<(String, i64)> {
     crate::services::screenshot::pending()
 }
+
+/// Vignette de capture pas encore affichée (première capture).
+#[tauri::command]
+pub fn shot_thumb_pending() -> Option<crate::services::screenshot::Thumb> {
+    crate::services::screenshot::thumb_pending()
+}
