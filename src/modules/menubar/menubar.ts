@@ -1225,9 +1225,24 @@ void main();
 // en arrière-plan, puis le rendez-vous, la météo, la musique ; à gauche, les derniers menus de l'appli.
 const ISLAND_HALF = 215; // demi-largeur réservée au centre (Island la plus large en activité)
 let fitQueued = false;
+let islandOn = true;
+async function refreshIslandOn() {
+  const snap = await api.snapshot().catch(() => null);
+  const isl = snap?.modules.find((m) => m.id === "island");
+  islandOn = !!isl && isl.enabled; // masquée au profit de NotchIsland : il y a quand même une encoche au centre
+  queueFit();
+}
+void refreshIslandOn();
+void on(EVENTS.config, () => void refreshIslandOn());
+
 function fitAroundIsland() {
   fitQueued = false;
   const cx = window.innerWidth / 2;
+  if (!islandOn) {
+    // Pas d'Island : rien à éviter au centre.
+    document.querySelectorAll(".no-room").forEach((e) => e.classList.remove("no-room"));
+    return;
+  }
   const limitRight = cx + ISLAND_HALF;
   const limitLeft = cx - ISLAND_HALF;
   const right = $("right");
