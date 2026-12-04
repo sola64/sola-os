@@ -210,7 +210,7 @@ function update() {
     w = banner
       ? Math.min(460, Math.max(340, natural))
       : attached() && cur.kind === "music"
-        ? NOTCH_W + 84 + dotsWidth() // pochette d'un côté de l'encoche, ondes de l'autre
+        ? Math.min(420, Math.max(NOTCH_W + 84, 28 + 22 + 16 + aTitle.scrollWidth + aTrail.offsetWidth)) + dotsWidth() // pochette, titre, ondes
         : Math.min(400, Math.max(compactWidth(), natural)) + dotsWidth();
     r = banner ? Math.min(islandRadius() + 6, h / 2) : attached() ? 10 : h / 2;
   } else {

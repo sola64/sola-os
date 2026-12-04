@@ -1638,17 +1638,26 @@
   background: rgba(255, 255, 255, 0.18);
 }
 
-/* Musique en encoche : pochette à gauche, ondes à droite, pas de texte (comme sur iPhone). */
+/* Musique en encoche : pochette à gauche, titre au milieu, ondes à droite. */
 .island.attached .act-layer.music {
   left: 0;
   right: 0;
   width: auto;
   transform: none;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 10px;
 }
 .island.attached .act-layer.music .a-text {
-  display: none;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  align-items: center;
+}
+.island.attached .act-layer.music .a-title {
+  max-width: 100%;
+  font-size: 12px;
+  text-align: center;
 }
 .island.attached .act-layer.music .a-icon {
   width: 22px;
