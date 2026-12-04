@@ -22,6 +22,10 @@ pub const GAME_EVENT: &str = "sola://game";
 static ALIVE: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static RELOADED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static GAME: AtomicBool = AtomicBool::new(false);
+static FULLSCREEN: AtomicBool = AtomicBool::new(false);
+/// Fin du dernier mode jeu : les pages, ralenties par Windows pendant le jeu, ont le temps de repartir.
+static GAME_END: Mutex<Option<Instant>> = Mutex::new(None);
+const AFTER_GAME: Duration = Duration::from_secs(90);
 
 const PAGE_SILENT: Duration = Duration::from_secs(25);
 const MAIN_STUCK: Duration = Duration::from_secs(30);
@@ -63,6 +67,13 @@ pub fn start() {
                 continue;
             }
             update_game();
+            // Pendant un jeu en plein écran (et juste après), Windows ralentit les fenêtres cachées :
+            // une page muette n'est pas figée. Sans cette pause, Sola OS se relançait à tort après un jeu.
+            let after_game = GAME_END.lock().unwrap().is_some_and(|t| t.elapsed() < AFTER_GAME);
+            if FULLSCREEN.load(Ordering::Relaxed) || after_game {
+                reset_alive();
+                continue;
+            }
             check();
         }
     });
@@ -71,7 +82,15 @@ pub fn start() {
 fn update_game() {
     let app = crate::modules::screens::app();
     let wanted = crate::config::get(app).game_mode;
-    let on = wanted && (crate::modules::hotcorners::exclusive_fullscreen() || crate::modules::hotcorners::fullscreen_app());
+    let fs = crate::modules::hotcorners::exclusive_fullscreen() || crate::modules::hotcorners::fullscreen_app();
+    // Plein écran (mode jeu activé ou non) : pause de la surveillance des pages, et 90 s après.
+    if FULLSCREEN.swap(fs, Ordering::Relaxed) != fs {
+        if !fs {
+            *GAME_END.lock().unwrap() = Some(Instant::now());
+        }
+        reset_alive();
+    }
+    let on = wanted && fs;
     if GAME.swap(on, Ordering::Relaxed) != on {
         crate::config::log(if on { "mode jeu : activé (plein écran)" } else { "mode jeu : terminé" });
         let _ = app.emit(GAME_EVENT, on);

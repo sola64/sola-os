@@ -18,14 +18,19 @@ use tauri::AppHandle;
 
 pub const STYLES: [(&str, &str); 3] = [("dunes", "Dunes"), ("montagnes", "Montagnes"), ("vagues", "Vagues")];
 
-static WAKE: Mutex<Option<Sender<()>>> = Mutex::new(None);
+/// Réveil de la boucle : `true` = réglage du thème auto changé (on réapplique jour / nuit).
+static WAKE: Mutex<Option<Sender<bool>>> = Mutex::new(None);
 /// Couleur d'accent tirée du fond d'écran actuel (chemin du fond, couleur).
 static WALL_ACCENT: Mutex<Option<(String, (u8, u8, u8))>> = Mutex::new(None);
 
 /// Réveille la boucle (réglage changé) : le fond et le thème sont mis à jour tout de suite.
 pub fn poke() {
+    wake(false);
+}
+
+fn wake(theme: bool) {
     if let Some(tx) = WAKE.lock().unwrap().as_ref() {
-        let _ = tx.send(());
+        let _ = tx.send(theme);
     }
 }
 
@@ -504,6 +509,9 @@ fn restore_mine(app: &AppHandle) {
         return;
     }
     let before = crate::config::get(app).wallpaper_before;
+    if before.trim_matches('|').is_empty() {
+        return; // fond d'origine inconnu : on ne met jamais un fond vide
+    }
     let (path, style) = before.rsplit_once('|').unwrap_or((before.as_str(), "10"));
     // Fichier d'origine disparu ou réécrit : on remet la copie de secours, à son nom d'origine.
     let backup = backup_dir(app).join("fond-d-origine");
@@ -675,15 +683,21 @@ fn update_theme(app: &AppHandle, force: bool) {
 // ---------------------------------------------------------------- boucle
 
 pub fn start(app: &AppHandle) {
-    let (tx, rx) = channel::<()>();
+    let (tx, rx) = channel::<bool>();
     *WAKE.lock().unwrap() = Some(tx);
     let _ = app;
     std::thread::spawn(move || {
         let mut wait = Duration::from_secs(6);
+        // force : tout revérifier tout de suite ; theme : réappliquer le thème jour / nuit.
+        // Un thème choisi à la main (qui réveille aussi la boucle) reste jusqu'au prochain lever ou coucher.
         let mut force = true;
+        let mut theme = true;
         loop {
             match rx.recv_timeout(wait) {
-                Ok(()) => force = true,
+                Ok(t) => {
+                    force = true;
+                    theme |= t;
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -692,12 +706,13 @@ pub fn start(app: &AppHandle) {
             if crate::services::watchdog::game() && !force {
                 continue;
             }
-            update_theme(app, force);
+            update_theme(app, theme);
             update_wallpaper(app);
             if update_accent() && crate::config::get(app).accent == "wallpaper" {
                 crate::themes::broadcast(app);
             }
             force = false;
+            theme = false;
         }
     });
 }
@@ -741,7 +756,7 @@ pub fn set(app: &AppHandle, patch: &Value) {
     if patch.get("autoTheme").is_some() || patch.get("dayTheme").is_some() || patch.get("nightTheme").is_some() {
         *LAST_PHASE.lock().unwrap() = None;
     }
-    poke();
+    wake(true);
 }
 
 #[cfg(test)]

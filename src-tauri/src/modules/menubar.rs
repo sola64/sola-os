@@ -210,6 +210,10 @@ pub fn active(app: &AppHandle) -> ActiveApp {
 
 /// L'Island (toujours au premier plan, elle aussi) repasse au-dessus de la barre.
 fn raise_island(app: &AppHandle) {
+    // Écran verrouillé : rien ne passe au-dessus du rideau (confidentialité).
+    if super::lockscreen::active() {
+        return;
+    }
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::HWND;
@@ -441,6 +445,24 @@ mod workarea {
     /// Par fenêtre de barre : (écran left, top, right, bottom), hauteur en pixels.
     static WANT: Mutex<Option<HashMap<String, ((i32, i32, i32, i32), i32)>>> = Mutex::new(None);
     static STARTED: AtomicBool = AtomicBool::new(false);
+    /// Corrections récentes : au-delà de 2 par tranche de 10 minutes, on laisse Windows faire.
+    static FIXES: Mutex<Vec<std::time::Instant>> = Mutex::new(Vec::new());
+    static GAVE_UP: AtomicBool = AtomicBool::new(false);
+
+    fn allowed() -> bool {
+        if GAVE_UP.load(Ordering::SeqCst) {
+            return false;
+        }
+        let mut f = FIXES.lock().unwrap();
+        f.retain(|t| t.elapsed() < std::time::Duration::from_secs(600));
+        if f.len() >= 4 {
+            GAVE_UP.store(true, Ordering::SeqCst);
+            crate::config::log("barre des menus : Windows reprend sans cesse la place en haut de l'écran, Sola OS n'insiste plus");
+            return false;
+        }
+        f.push(std::time::Instant::now());
+        true
+    }
 
     pub fn want(label: &str, mon: (i32, i32, i32, i32), height: i32) {
         WANT.lock().unwrap().get_or_insert_with(HashMap::new).insert(label.to_string(), (mon, height));
@@ -482,6 +504,11 @@ mod workarea {
                 }
                 if mi.rcWork.top >= t + h {
                     continue; // Windows a bien réservé la place
+                }
+                // Windows reprend la place juste après (il ne veut pas de la réservation) : on ne
+                // se bat jamais avec lui, sinon les fenêtres agrandies montent et descendent sans fin.
+                if !allowed() {
+                    continue;
                 }
                 let old = mi.rcWork;
                 let mut rc = old;
