@@ -1219,3 +1219,37 @@ async function main() {
 }
 
 void main();
+
+// ---------------------------------------------------------------- place de l'Island (encoche)
+// Comme sur un Mac à encoche : ce qui finirait sous l'Island est masqué. À droite, d'abord les applis
+// en arrière-plan, puis le rendez-vous, la météo, la musique ; à gauche, les derniers menus de l'appli.
+const ISLAND_HALF = 215; // demi-largeur réservée au centre (Island la plus large en activité)
+let fitQueued = false;
+function fitAroundIsland() {
+  fitQueued = false;
+  const cx = window.innerWidth / 2;
+  const limitRight = cx + ISLAND_HALF;
+  const limitLeft = cx - ISLAND_HALF;
+  const right = $("right");
+  const candidates: HTMLElement[] = [...right.querySelectorAll<HTMLElement>(".tray-app"), $("ev"), $("wx"), $("music")];
+  candidates.forEach((el) => el.classList.remove("no-room"));
+  for (const el of candidates) {
+    if (right.getBoundingClientRect().left >= limitRight) break;
+    if (!el.hidden) el.classList.add("no-room");
+  }
+  const menus = [...$("appmenus").children] as HTMLElement[];
+  menus.forEach((el) => el.classList.remove("no-room"));
+  for (let i = menus.length - 1; i >= 0; i--) {
+    const last = menus.filter((m) => !m.classList.contains("no-room")).pop();
+    if (!last || last.getBoundingClientRect().right <= limitLeft) break;
+    menus[i].classList.add("no-room");
+  }
+}
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(fitAroundIsland);
+}
+new MutationObserver(queueFit).observe($("bar"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+window.addEventListener("resize", queueFit);
+queueFit();

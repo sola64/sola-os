@@ -1172,3 +1172,8 @@ svg .f {
 .nc-widgets .tile:not(.nc-wx) {
   background: rgb(from var(--sola-surface) r g b / 0.96);
 }
+
+/* Masqué faute de place (sinon sous l'Island, au centre de la barre). */
+.no-room {
+  display: none !important;
+}
