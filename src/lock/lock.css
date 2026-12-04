@@ -190,3 +190,9 @@ body.secondary .bottom,
 body.secondary .np {
   display: none;
 }
+/* Déverrouillage : tout se fond au noir avant de passer la main à Windows. */
+body.leaving .bg,
+body.leaving .shade {
+  opacity: 0;
+  transition: opacity 260ms ease-in;
+}

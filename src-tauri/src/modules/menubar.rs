@@ -346,24 +346,27 @@ fn apply_reserve(app: &AppHandle, win: &WebviewWindow, mon: &tauri::Monitor) {
         let Ok(h) = win.hwnd() else { return };
         let hwnd = HWND(h.0 as _);
         if !want {
+            workarea::forget(&label);
             if st.appbars.lock().unwrap().remove(&label) {
                 release(hwnd);
             }
             return;
         }
         let height = (BAR_H * mon.scale_factor()).round() as i32;
-        let first = st.appbars.lock().unwrap().insert(label);
+        let first = st.appbars.lock().unwrap().insert(label.clone());
         let mut d = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
         let (left, top) = (mon.position().x, mon.position().y);
         unsafe {
-            if first {
-                SHAppBarMessage(ABM_NEW, &mut d);
-            }
+            let new = if first { SHAppBarMessage(ABM_NEW, &mut d) } else { 1 };
             d.uEdge = ABE_TOP;
             d.rc = RECT { left, right: left + mon.size().width as i32, top, bottom: top + height };
-            SHAppBarMessage(ABM_QUERYPOS, &mut d);
+            let q = SHAppBarMessage(ABM_QUERYPOS, &mut d);
             d.rc.bottom = d.rc.top + height;
-            SHAppBarMessage(ABM_SETPOS, &mut d);
+            let s = SHAppBarMessage(ABM_SETPOS, &mut d);
+            // Certaines versions de Windows acceptent la demande sans l'appliquer (zone utilisable
+            // inchangée : les fenêtres agrandies passent sous la barre). Sola OS veille donc lui-même.
+            workarea::want(&label, (left, top, left + mon.size().width as i32, top + mon.size().height as i32), height);
+            let _ = (new, q, s);
         }
     }
     #[cfg(not(windows))]
@@ -380,6 +383,8 @@ fn release(hwnd: windows::Win32::Foundation::HWND) {
 }
 
 fn release_reserve(app: &AppHandle, win: &WebviewWindow) {
+    #[cfg(windows)]
+    workarea::forget(win.label());
     #[cfg(windows)]
     {
         if app.state::<MenubarState>().appbars.lock().unwrap().remove(win.label()) {
@@ -416,4 +421,109 @@ pub fn app_action(app: &AppHandle, action: &str) -> Result<(), String> {
         _ => return Err(format!("action inconnue : {action}")),
     }
     Ok(())
+}
+
+/// Place de la barre des menus tenue par Sola OS lui-même : si Windows n'a pas réduit la zone
+/// utilisable de l'écran (bug de certaines versions), on la réduit (sans prévenir l'Explorateur, qui
+/// sinon la remet aussitôt à l'écran entier) et on recale les fenêtres déjà agrandies.
+#[cfg(windows)]
+mod workarea {
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowRect, IsIconic, IsWindowVisible, IsZoomed, SetWindowPos, SystemParametersInfoW, SPIF_SENDWININICHANGE,
+        SPI_SETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    };
+
+    /// Par fenêtre de barre : (écran left, top, right, bottom), hauteur en pixels.
+    static WANT: Mutex<Option<HashMap<String, ((i32, i32, i32, i32), i32)>>> = Mutex::new(None);
+    static STARTED: AtomicBool = AtomicBool::new(false);
+
+    pub fn want(label: &str, mon: (i32, i32, i32, i32), height: i32) {
+        WANT.lock().unwrap().get_or_insert_with(HashMap::new).insert(label.to_string(), (mon, height));
+        check();
+        if !STARTED.swap(true, Ordering::SeqCst) {
+            // L'Explorateur recalcule parfois la zone (barre des tâches, écrans…) : on revérifie.
+            std::thread::spawn(|| loop {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                check();
+            });
+        }
+    }
+
+    /// Rend la place : l'Explorateur recalcule la zone utilisable à sa façon.
+    pub fn forget(label: &str) {
+        let Some(((l, t, r, b), _)) = WANT.lock().unwrap().as_mut().and_then(|m| m.remove(label)) else { return };
+        unsafe {
+            let mon = MonitorFromPoint(POINT { x: l + 1, y: t + 1 }, MONITOR_DEFAULTTONEAREST);
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if GetMonitorInfoW(mon, &mut mi).as_bool() {
+                let mut rc = mi.rcWork;
+                if rc.top > t {
+                    rc.top = t;
+                }
+                let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut rc as *mut RECT as *mut _), SPIF_SENDWININICHANGE);
+            }
+        }
+        let _ = (r, b);
+    }
+
+    fn check() {
+        let list: Vec<((i32, i32, i32, i32), i32)> = WANT.lock().unwrap().as_ref().map(|m| m.values().copied().collect()).unwrap_or_default();
+        for ((l, t, _r, _b), h) in list {
+            unsafe {
+                let mon = MonitorFromPoint(POINT { x: l + 1, y: t + 1 }, MONITOR_DEFAULTTONEAREST);
+                let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+                if !GetMonitorInfoW(mon, &mut mi).as_bool() || mi.rcMonitor.top != t {
+                    continue;
+                }
+                if mi.rcWork.top >= t + h {
+                    continue; // Windows a bien réservé la place
+                }
+                let old = mi.rcWork;
+                let mut rc = old;
+                rc.top = t + h;
+                if SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut rc as *mut RECT as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok() {
+                    crate::config::log(&format!("barre des menus : zone utilisable réduite par Sola OS ({},{} → {},{})", rc.left, rc.top, rc.right, rc.bottom));
+                    relayout(mon, rc);
+                }
+            }
+        }
+    }
+
+    struct Ctx {
+        mon: windows::Win32::Graphics::Gdi::HMONITOR,
+        work: RECT,
+    }
+
+    /// Fenêtres déjà agrandies sur cet écran : recalées dans la nouvelle zone (bordures comprises).
+    unsafe fn relayout(mon: windows::Win32::Graphics::Gdi::HMONITOR, work: RECT) {
+        unsafe extern "system" fn each(h: HWND, lp: LPARAM) -> windows::core::BOOL {
+            let c = &*(lp.0 as *const Ctx);
+            if IsWindowVisible(h).as_bool() && IsZoomed(h).as_bool() && !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == c.mon {
+                let mut r = RECT::default();
+                if GetWindowRect(h, &mut r).is_ok() && r.top < c.work.top - 1 {
+                    // Bordure invisible des fenêtres agrandies (≈ 8 px) : gardée telle quelle.
+                    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+                    let _ = GetMonitorInfoW(c.mon, &mut mi);
+                    let f = (mi.rcMonitor.left - r.left).max(0);
+                    let _ = SetWindowPos(
+                        h,
+                        None,
+                        c.work.left - f,
+                        c.work.top - f,
+                        c.work.right - c.work.left + 2 * f,
+                        c.work.bottom - c.work.top + 2 * f,
+                        SWP_NOZORDER | SWP_NOACTIVATE,
+                    );
+                }
+            }
+            true.into()
+        }
+        let ctx = Ctx { mon, work };
+        let _ = EnumWindows(Some(each), LPARAM(&ctx as *const Ctx as isize));
+    }
 }

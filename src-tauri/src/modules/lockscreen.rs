@@ -94,13 +94,14 @@ pub fn unlock(app: &AppHandle) {
     if !ACTIVE.swap(false, Ordering::SeqCst) {
         return;
     }
-    lock_windows();
-    let app = app.clone();
-    std::thread::spawn(move || {
-        // Le temps que l'écran de Windows soit affiché : le bureau n'apparaît jamais entre les deux.
-        std::thread::sleep(Duration::from_millis(700));
-        super::screens::on_main(&app, hide_all);
+    // D'abord retirer le rideau, puis verrouiller : verrouiller pendant qu'une fenêtre plein écran
+    // « toujours devant » est au premier plan retardait l'écran de Windows de 20 à 30 s (écran noir).
+    // La page s'est déjà fondue au noir : le bureau n'apparaît qu'une fraction de seconde au plus.
+    super::screens::on_main(app, |app| {
+        hide_all(app);
+        lock_windows();
     });
+    crate::config::log("verrouillage : rideau retiré, Windows verrouillé");
 }
 
 fn hide_all(app: &AppHandle) {

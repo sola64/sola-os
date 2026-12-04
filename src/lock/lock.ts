@@ -55,7 +55,8 @@ function leave() {
   if (leaving) return;
   leaving = true;
   screen.classList.add("leave");
-  window.setTimeout(() => void invoke("lock_unlock"), 260);
+  document.body.classList.add("leaving");
+  window.setTimeout(() => void invoke("lock_unlock"), 280);
 }
 
 // Glisser vers le haut (souris ou tactile), ou n'importe quelle touche.
@@ -98,6 +99,7 @@ void on<boolean>("lock://show", (isPrimary) => {
   primary = isPrimary;
   leaving = false;
   screen.classList.remove("leave");
+  document.body.classList.remove("leaving");
   document.body.classList.toggle("secondary", !primary);
   screen.classList.remove("in");
   void screen.offsetWidth;
