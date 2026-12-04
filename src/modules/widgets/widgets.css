@@ -695,3 +695,8 @@ body {
 [data-scheme] .w[data-sky="cloud"]::after { background: linear-gradient(180deg, #4f6074 0%, #8193a8 100%); }
 [data-scheme] .w[data-sky="rain"]::after { background: linear-gradient(180deg, #334257 0%, #56667c 100%); }
 [data-scheme] .w[data-sky="snow"]::after { background: linear-gradient(180deg, #6f839c 0%, #a9b8cb 100%); }
+
+/* Prévisions : la température minimale ne tient pas dans le widget moyen (elle dépassait, coupée). */
+.days .day > span.muted:last-child {
+  display: none;
+}

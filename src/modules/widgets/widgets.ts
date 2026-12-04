@@ -187,11 +187,15 @@ function content(w: W): string {
       const head = `<div class="row between"><div class="col"><span class="lbl">${weather.place.split(",")[0]}</span><span class="big">${Math.round(weather.temperature)}°</span></div><span class="wx-ico">${wxIcon(weather.code, weather.isDay)}</span></div>
         <div class="muted">${d.label}</div>${today ? `<div class="muted">Max. ${Math.round(today.max)}° Min. ${Math.round(today.min)}°</div>` : ""}`;
       if (w.size === "s") return head;
+      // Avec les prévisions, la ligne Max/Min du jour fait doublon et poussait les températures des
+      // jours hors du widget : on la retire.
+      const headWide = `<div class="row between"><div class="col"><span class="lbl">${weather.place.split(",")[0]}</span><span class="big">${Math.round(weather.temperature)}°</span></div><span class="wx-ico">${wxIcon(weather.code, weather.isDay)}</span></div>
+        <div class="muted">${d.label}</div>`;
       const days = weather.days.slice(0, 5).map((x) => {
         const dd = new Date(x.date);
         return `<div class="day"><span class="muted">${DAYS[dd.getDay()]}</span>${wxIcon(x.code, true)}<b>${Math.round(x.max)}°</b><span class="muted">${Math.round(x.min)}°</span></div>`;
       }).join("");
-      return head + `<div class="days">${days}</div>`;
+      return headWide + `<div class="days">${days}</div>`;
     }
     case "system": {
       const rings = ring("CPU", stats.cpu, "#5ac8fa") + ring("RAM", stats.ram, "#ffd60a") + (w.size !== "s" ? ring("Disque", stats.disk, "#30d158") : "");
