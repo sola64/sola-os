@@ -330,6 +330,43 @@ fn lnk_target(_: &Path) -> Option<String> {
     None
 }
 
+/// Sélecteur Windows générique : un fichier (filtre « Nom|*.png;*.jpg ») ou un dossier. Vide si annulé.
+#[cfg(windows)]
+pub fn pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> Option<PathBuf> {
+    let (title, filter) = (title.to_string(), filter.map(|(a, b)| (a.to_string(), b.to_string())));
+    std::thread::spawn(move || unsafe {
+        use windows::core::{HSTRING, PCWSTR};
+        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+        use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let r = (|| -> windows::core::Result<PathBuf> {
+            let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            dlg.SetOptions(if folder { FOS_PICKFOLDERS } else { FOS_FILEMUSTEXIST })?;
+            let (n, s) = filter.map(|(a, b)| (HSTRING::from(a), HSTRING::from(b))).unzip();
+            if let (Some(n), Some(s)) = (&n, &s) {
+                dlg.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(n.as_ptr()), pszSpec: PCWSTR(s.as_ptr()) }])?;
+            }
+            dlg.SetTitle(&HSTRING::from(title.as_str()))?;
+            dlg.Show(None)?;
+            let p = dlg.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let out = PathBuf::from(p.to_string().unwrap_or_default());
+            CoTaskMemFree(Some(p.0 as *const _));
+            Ok(out)
+        })();
+        CoUninitialize();
+        r.ok().filter(|p| !p.as_os_str().is_empty())
+    })
+    .join()
+    .ok()
+    .flatten()
+}
+
+#[cfg(not(windows))]
+pub fn pick(_: &str, _: Option<(&str, &str)>, _: bool) -> Option<PathBuf> {
+    None
+}
+
 /// Sélecteur de fichiers Windows (plusieurs fichiers possibles). Vide si annulé.
 #[cfg(windows)]
 pub fn pick_files() -> Vec<PathBuf> {

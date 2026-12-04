@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sola Verrouillage</title>
+    <script type="module" src="./lock.ts"></script>
+  </head>
+  <body>
+    <div class="bg" id="bg"></div>
+    <div class="shade"></div>
+    <div class="screen" id="screen">
+      <div class="top">
+        <div class="date" id="date"></div>
+        <div class="time" id="time"></div>
+        <div class="np" id="np" hidden>
+          <div class="art" id="art"></div>
+          <div class="np-text"><div class="np-title" id="np-title"></div><div class="np-artist" id="np-artist"></div></div>
+          <button class="np-b" id="np-prev" aria-label="Précédent"><svg viewBox="0 0 20 20"><path d="M5 4v12M16 4.5v11L8 10z" /></svg></button>
+          <button class="np-b" id="np-play" aria-label="Lecture"><svg viewBox="0 0 20 20"><path id="np-icon" d="M6 4l10 6-10 6z" /></svg></button>
+          <button class="np-b" id="np-next" aria-label="Suivant"><svg viewBox="0 0 20 20"><path d="M15 4v12M4 4.5v11L12 10z" /></svg></button>
+        </div>
+      </div>
+      <div class="bottom" id="bottom">
+        <div class="avatar" id="avatar"></div>
+        <div class="user" id="user"></div>
+        <div class="hint"><svg viewBox="0 0 20 20"><path d="M5 12l5-5 5 5" /></svg>Glisse vers le haut ou appuie sur une touche pour déverrouiller</div>
+      </div>
+    </div>
+  </body>
+</html>

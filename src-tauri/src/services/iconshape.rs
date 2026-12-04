@@ -11,6 +11,14 @@ use std::path::{Path, PathBuf};
 /// Chemin de l'icône à afficher : la version harmonisée si le réglage est actif, sinon l'originale.
 pub fn present(raw: &str) -> String {
     let app = crate::modules::screens::app();
+    // Icône du thème actif (pack d'icônes) : elle remplace celle de l'appli.
+    if let Some(p) = crate::services::windows::themed_icon(app, raw) {
+        let p = p.to_string_lossy().into_owned();
+        if crate::config::get(app).icons == "original" || !p.to_lowercase().ends_with(".png") {
+            return p;
+        }
+        return shaped(Path::new(&p)).map(|s| s.to_string_lossy().into_owned()).unwrap_or(p);
+    }
     if crate::config::get(app).icons == "original" {
         return raw.to_string();
     }

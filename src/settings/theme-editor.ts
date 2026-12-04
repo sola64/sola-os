@@ -1,4 +1,5 @@
 // Éditeur de thèmes (aperçu en direct sur toutes les fenêtres) + galerie de thèmes prêts à installer.
+import { invoke } from "@tauri-apps/api/core";
 import { api, type Theme } from "../core/api";
 
 export const BUNDLED_IDS = ["sola-nuit", "aurore", "graphite", "braise", "clair"];
@@ -110,7 +111,9 @@ export function openEditor(h: H, base: Theme, isNew: boolean, done: (savedId: st
   const preview = () => {
     derive(draft, surfaceHex, surfaceA, textHex);
     if (pt) { pending = true; return; }
-    void api.themePreview(draft);
+    // Sans les images (lourdes) : l'aperçu ne concerne que les couleurs et les formes.
+    const { wallpaper: _w, appIcons: _i, ...light } = draft;
+    void api.themePreview(light as Theme);
     pt = window.setTimeout(() => {
       pt = 0;
       if (pending) { pending = false; preview(); }
@@ -155,6 +158,63 @@ export function openEditor(h: H, base: Theme, isNew: boolean, done: (savedId: st
   const desc = h("input", { class: "input grow", type: "text", value: draft.description ?? "", maxlength: 90, placeholder: "Une phrase pour le décrire" }) as HTMLInputElement;
   desc.addEventListener("input", () => (draft.description = desc.value));
 
+  // Fond d'écran et icônes du thème (66).
+  const wallLabel = () =>
+    draft.wallpaper?.dynamic ? `Dynamique : ${({ dunes: "Dunes", montagnes: "Montagnes", vagues: "Vagues" } as Record<string, string>)[draft.wallpaper.dynamic] ?? draft.wallpaper.dynamic}`
+    : draft.wallpaper?.image ? "Image" : "Aucun (on garde le fond actuel)";
+  const wallSel = h("select", { class: "select" }) as HTMLSelectElement;
+  const fillWall = () => {
+    const cur = draft.wallpaper?.dynamic ?? (draft.wallpaper?.image ? "image" : "");
+    wallSel.replaceChildren(
+      ...([["", "Aucun"], ["dunes", "Dunes (dynamique)"], ["montagnes", "Montagnes (dynamique)"], ["vagues", "Vagues (dynamique)"], ["image", draft.wallpaper?.image ? "Image choisie" : "Image…"]] as [string, string][]).map(([v, l]) => {
+        const o = h("option", { value: v }, l) as HTMLOptionElement;
+        o.selected = v === cur;
+        return o;
+      }),
+    );
+    wallSub.textContent = wallLabel();
+  };
+  const wallSub = h("div", { class: "row-sub" });
+  wallSel.addEventListener("change", async () => {
+    const v = wallSel.value;
+    if (v === "image") {
+      try {
+        const data = await invoke<string | null>("theme_pick_wallpaper");
+        if (data) draft.wallpaper = { image: data };
+      } catch (e) {
+        alert(String(e));
+      }
+    } else draft.wallpaper = v ? { dynamic: v } : null;
+    fillWall();
+  });
+  const iconsInfo = h("div", { class: "row-sub" });
+  const showIcons = () => {
+    const n = Object.keys(draft.appIcons ?? {}).length;
+    iconsInfo.textContent = n
+      ? `${n} icône${n > 1 ? "s" : ""} : ${Object.keys(draft.appIcons!).slice(0, 6).join(", ")}${n > 6 ? "…" : ""}`
+      : "Un dossier de PNG nommés comme l'appli (discord.png, steam.png…). Elles remplacent les vraies icônes dans le Dock, le Launchpad et Alt+Tab.";
+    clearIcons.hidden = !n;
+  };
+  const pickIcons = h("button", { class: "btn" }, "Choisir un dossier…");
+  const clearIcons = h("button", { class: "btn ghost" }, "Retirer");
+  pickIcons.addEventListener("click", async () => {
+    try {
+      const map = await invoke<Record<string, string> | null>("theme_pick_icons");
+      if (map) draft.appIcons = map;
+    } catch (e) {
+      alert(String(e));
+    }
+    showIcons();
+  });
+  clearIcons.addEventListener("click", () => {
+    draft.appIcons = {};
+    showIcons();
+  });
+  const wallRow = h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Fond d'écran"), wallSub), wallSel);
+  const iconsRow = h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Icônes d'applis"), iconsInfo), h("div", { class: "row-end" }, clearIcons, pickIcons));
+  fillWall();
+  showIcons();
+
   const px = (v: number) => `${v} px`;
   const body = h("div", { class: "sheet-body" },
     h("div", { class: "subsection" }, "Identité"),
@@ -190,6 +250,8 @@ export function openEditor(h: H, base: Theme, isNew: boolean, done: (savedId: st
       row("Graisse", select([["400", "Normale"], ["500", "Moyenne"], ["600", "Demi-grasse"]], String(draft.font.weight), (v) => (draft.font.weight = Number(v)))),
       row("Vitesse des animations", range(0.5, 2, 0.05, draft.animation.speed, (v) => `×${v.toFixed(2)}`, (v) => (draft.animation.speed = v)), "Plus haut = plus vif."),
     ),
+    h("div", { class: "subsection" }, "Fond d'écran et icônes"),
+    h("div", { class: "card list" }, wallRow, iconsRow),
   );
 
   const overlay = h("div", { class: "sheet-overlay" });
@@ -229,7 +291,8 @@ export function openEditor(h: H, base: Theme, isNew: boolean, done: (savedId: st
 
 /** Lit un fichier de thème choisi par l'utilisateur ; renvoie le thème validé. */
 export async function readThemeFile(file: File): Promise<Theme> {
-  if (file.size > 200_000) throw new Error("fichier trop gros pour un thème");
+  // Un thème peut contenir son fond d'écran et ses icônes (images intégrées).
+  if (file.size > 60_000_000) throw new Error("fichier trop gros pour un thème");
   const v = JSON.parse(await file.text());
   if (!v || typeof v !== "object" || typeof v.colors !== "object") throw new Error("ce fichier n'est pas un thème Sola OS");
   const t = v as Theme;

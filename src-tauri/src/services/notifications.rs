@@ -134,6 +134,26 @@ fn run() {
                 if crate::services::status::focus_blocks(&app_name) {
                     continue;
                 }
+                // Bannières en haut à droite (comme sur Mac) au lieu de l'Island, si choisi.
+                if crate::modules::banner::wanted(app) {
+                    let (title, body) = match lines.as_slice() {
+                        [] => (app_name.clone(), String::new()),
+                        [one] => (one.clone(), String::new()),
+                        [t, rest @ ..] => (t.clone(), rest.join(" — ")),
+                    };
+                    crate::modules::banner::push(
+                        app,
+                        crate::modules::banner::Banner {
+                            id: format!("win-notif-{id}"),
+                            app: app_name.clone(),
+                            title: clip(&title, 90),
+                            body: clip(&body, 220),
+                            image,
+                            target: (!app_id.is_empty()).then(|| format!("app:{app_id}")),
+                        },
+                    );
+                    continue;
+                }
                 let (title, body) = match lines.as_slice() {
                     [] => (app_name.clone(), String::new()),
                     [one] => (app_name.clone(), one.clone()),

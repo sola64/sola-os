@@ -6,6 +6,9 @@
 //! Lot 3 : caméra / micro, batteries (Bluetooth, DualSense), visualiseur audio, paroles.
 //! Lot 4 : favoris (assistant Gemini et mini-navigateur volontairement non portés).
 
+pub mod appearance;
+pub mod pcinfo;
+pub mod quicklook;
 pub mod attention;
 pub mod audio;
 pub mod calendar;
@@ -76,4 +79,6 @@ pub fn init(app: &AppHandle) {
     live::start(app);
     watchdog::start();
     screenshot::start(app);
+    appearance::start(app);
+    quicklook::sync(crate::config::get(app).quick_look);
 }

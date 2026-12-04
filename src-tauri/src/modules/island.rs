@@ -121,6 +121,7 @@ pub fn default_options() -> Value {
         "clipboardOcr": true,
         "downloadsToShelf": true,
         "windowsNotifications": true, // notifications Windows (Discord, mails…) dans la pilule
+        "notifStyle": "island",       // "island" (dans la pilule) ou "banner" (en haut à droite, comme sur Mac)
         "privacyAlerts": true,     // notification quand une appli utilise caméra / micro
         "bluetoothBattery": true,
         "dualsenseFullMode": true, // autorise le mode « complet » de la manette (comme Steam)

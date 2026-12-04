@@ -969,10 +969,82 @@ pub fn accent_get() -> String {
 #[tauri::command]
 pub fn accent_set(source: String) {
     let app = crate::modules::screens::app();
-    const OK: [&str; 10] = ["windows", "theme", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"];
+    const OK: [&str; 11] = ["windows", "theme", "wallpaper", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"];
     let source = if OK.contains(&source.as_str()) { source.as_str() } else { "windows" };
     crate::config::update(app, |c| c.accent = source.to_string());
     crate::themes::broadcast(app);
+}
+
+// ---------- Apparence qui suit le soleil ----------
+
+#[tauri::command]
+pub async fn appearance_get() -> serde_json::Value {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || crate::services::appearance::info(app)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn appearance_set(patch: serde_json::Value) {
+    let app = crate::modules::screens::app();
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::appearance::set(app, &patch)).await;
+}
+
+/// Aperçu d'un fond dynamique (data URL), au moment présent ou à une hauteur du soleil donnée.
+#[tauri::command]
+pub async fn wallpaper_preview(style: String, elevation: Option<f64>) -> Option<String> {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || crate::services::appearance::preview(app, &style, elevation)).await.ok().flatten()
+}
+
+/// Éditeur de thème : choisir une image de fond (renvoyée en data URL, 25 Mo au plus).
+#[tauri::command]
+pub async fn theme_pick_wallpaper() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        use base64::Engine;
+        let Some(p) = crate::services::favorites::pick("Fond d'écran du thème", Some(("Images", "*.jpg;*.jpeg;*.png;*.webp")), false) else { return Ok(None) };
+        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+        if bytes.len() > 25 << 20 {
+            return Err("image trop lourde (25 Mo au plus)".into());
+        }
+        let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let mime = match ext.as_str() {
+            "png" => "image/png",
+            "webp" => "image/webp",
+            _ => "image/jpeg",
+        };
+        Ok(Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Éditeur de thème : choisir un dossier d'icônes (PNG nommés comme l'appli : discord.png, steam.png…).
+#[tauri::command]
+pub async fn theme_pick_icons() -> Result<Option<serde_json::Map<String, serde_json::Value>>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        use base64::Engine;
+        let Some(dir) = crate::services::favorites::pick("Dossier d'icônes (fichiers PNG au nom de l'appli)", None, true) else { return Ok(None) };
+        let mut out = serde_json::Map::new();
+        for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+            let p = e.path();
+            if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")) || e.metadata().map(|m| m.len() > 2 << 20).unwrap_or(true) {
+                continue;
+            }
+            let key = crate::themes::icon_key(&p.file_stem().unwrap_or_default().to_string_lossy());
+            if key.is_empty() || out.len() >= 300 {
+                continue;
+            }
+            if let Ok(bytes) = std::fs::read(&p) {
+                out.insert(key, serde_json::Value::String(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))));
+            }
+        }
+        if out.is_empty() {
+            return Err("aucune icône PNG dans ce dossier".into());
+        }
+        Ok(Some(out))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // ---------- Animations ----------
@@ -1309,4 +1381,74 @@ pub fn game_mode_set(on: bool) {
 #[tauri::command]
 pub fn game_active() -> bool {
     crate::services::watchdog::game()
+}
+
+// ---------- À propos de ce PC ----------
+
+#[tauri::command]
+pub async fn about_open() {
+    let app = crate::modules::screens::app();
+    crate::modules::screens::on_main(app, crate::modules::about::open);
+}
+
+#[tauri::command]
+pub async fn pc_info() -> crate::services::pcinfo::PcInfo {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || crate::services::pcinfo::collect(app)).await.unwrap_or_default()
+}
+
+// ---------- Bannières de notification ----------
+
+#[tauri::command]
+pub async fn banner_layout(height: f64) {
+    let app = crate::modules::screens::app();
+    crate::modules::screens::on_main(app, move |app| crate::modules::banner::layout(app, height));
+}
+
+#[tauri::command]
+pub fn banner_pending() -> Vec<crate::modules::banner::Banner> {
+    crate::modules::banner::take_pending()
+}
+
+// ---------- Aperçu rapide ----------
+
+#[tauri::command]
+pub fn quicklook_pending() -> Option<crate::services::quicklook::Preview> {
+    crate::services::quicklook::pending()
+}
+
+#[tauri::command]
+pub async fn quicklook_hide() {
+    let app = crate::modules::screens::app();
+    crate::modules::screens::on_main(app, crate::modules::quicklook::hide);
+}
+
+#[tauri::command]
+pub fn quicklook_get() -> bool {
+    crate::config::get(crate::modules::screens::app()).quick_look
+}
+
+#[tauri::command]
+pub fn quicklook_set(on: bool) {
+    crate::config::update(crate::modules::screens::app(), |c| c.quick_look = on);
+    crate::services::quicklook::sync(on);
+}
+
+// ---------- Écran de verrouillage Sola ----------
+
+/// Glissé vers le haut sur le rideau : Windows verrouille pour de vrai.
+#[tauri::command]
+pub async fn lock_unlock() {
+    let app = crate::modules::screens::app();
+    crate::modules::lockscreen::unlock(app);
+}
+
+#[tauri::command]
+pub fn lock_screen_get() -> bool {
+    crate::config::get(crate::modules::screens::app()).lock_screen
+}
+
+#[tauri::command]
+pub fn lock_screen_set(on: bool) {
+    crate::config::update(crate::modules::screens::app(), |c| c.lock_screen = on);
 }

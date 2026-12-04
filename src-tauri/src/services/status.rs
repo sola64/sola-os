@@ -381,7 +381,12 @@ pub fn power(action: &str) -> Result<(), String> {
     {
         use std::process::Command;
         match action {
-            "lock" => unsafe {
+            // « Verrouiller » : le rideau Sola (façon Mac) s'il est activé, qui passe ensuite la main à Windows.
+            "lock" if crate::modules::lockscreen::wanted(crate::modules::screens::app()) => {
+                let app = crate::modules::screens::app();
+                crate::modules::screens::on_main(app, crate::modules::lockscreen::show);
+            }
+            "lock" | "lock_windows" => unsafe {
                 windows::Win32::System::Shutdown::LockWorkStation().map_err(|e| e.to_string())?;
             },
             "sleep" => unsafe {

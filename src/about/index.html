@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>À propos de ce PC</title>
+    <script type="module" src="./about.ts"></script>
+  </head>
+  <body>
+    <div class="win" id="win">
+      <header class="bar" data-tauri-drag-region>
+        <div class="lights">
+          <button class="l close" id="close" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg></button>
+          <span class="l off"></span>
+          <span class="l off"></span>
+        </div>
+        <nav class="seg" id="seg">
+          <button data-tab="overview" class="on">Aperçu</button>
+          <button data-tab="displays">Écrans</button>
+          <button data-tab="storage">Stockage</button>
+        </nav>
+      </header>
+      <main>
+        <section class="tab on" data-tab="overview">
+          <div class="device" id="device"></div>
+          <div class="specs">
+            <h1 id="os">Windows</h1>
+            <p class="ver" id="osver"></p>
+            <dl id="rows"></dl>
+            <div class="actions">
+              <button class="btn" id="more">Rapport système…</button>
+              <button class="btn" id="update">Mise à jour de Windows…</button>
+            </div>
+          </div>
+        </section>
+        <section class="tab" data-tab="displays"><div class="screens" id="screens"></div></section>
+        <section class="tab" data-tab="storage"><div class="drives" id="drives"></div></section>
+      </main>
+      <footer>Sola OS · Windows reste le vrai système, Sola OS l'habille.</footer>
+    </div>
+  </body>
+</html>

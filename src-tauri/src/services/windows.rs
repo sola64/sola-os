@@ -353,6 +353,24 @@ pub fn app_name(app: &AppHandle, exe: &str) -> String {
     name
 }
 
+static ICON_OWNER: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Clé d'icône de thème d'une appli : nom de l'exe (« discord »), ou de l'appli moderne
+/// (« shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App » → « windowscalculator »).
+fn icon_key_of(path: &str) -> String {
+    if let Some(id) = path.split("AppsFolder\\").nth(1) {
+        let id = id.split(['_', '!']).next().unwrap_or(id);
+        return crate::themes::icon_key(id.rsplit('.').next().unwrap_or(id));
+    }
+    crate::themes::icon_key(&Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())
+}
+
+/// Icône fournie par le thème actif pour ce fichier d'icône en cache, s'il y en a une.
+pub fn themed_icon(app: &AppHandle, cached: &str) -> Option<PathBuf> {
+    let key = ICON_OWNER.lock().unwrap().get(&cached.to_lowercase()).cloned()?;
+    crate::themes::theme_icon(app, &key)
+}
+
 /// Icône d'un exe/raccourci en cache (PNG dans le dossier de Sola). Extraite au premier appel.
 pub fn app_icon(app: &AppHandle, path: &str) -> Option<String> {
     let mut h: u64 = 1469598103934665603;
@@ -362,6 +380,8 @@ pub fn app_icon(app: &AppHandle, path: &str) -> Option<String> {
     let dir = config::config_dir(app).join("icons");
     let _ = std::fs::create_dir_all(&dir);
     let file: PathBuf = dir.join(format!("app-{h:016x}.png"));
+    // Pour les icônes d'un thème : quelle appli se cache derrière ce fichier.
+    ICON_OWNER.lock().unwrap().insert(file.to_string_lossy().to_lowercase(), icon_key_of(path));
     if file.exists() {
         return Some(file.to_string_lossy().to_string());
     }

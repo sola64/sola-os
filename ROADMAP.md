@@ -136,7 +136,7 @@ Reste :
 - Dépôt communautaire (index JSON statique hébergé), mises à jour des thèmes, notation.
 - Thèmes dynamiques : jour / nuit, couleur extraite du fond d'écran.
 
-## Phase 6 — Écran de verrouillage
+## Phase 6 — Écran de verrouillage 🧪 (codé : rideau Sola qui passe la main au verrouillage de Windows ; à tester)
 
 - Écran plein écran Sola (horloge géante, widgets, médias) affiché à `Win+L` / après inactivité,
   *au-dessus* du verrouillage Windows natif (qui reste la vraie sécurité — Sola ne gère jamais de mot de passe).

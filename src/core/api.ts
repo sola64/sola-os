@@ -10,6 +10,10 @@ export interface Theme {
   id: string;
   name: string;
   author?: string;
+  /** Fond d'écran du thème : dynamique (« dunes »…) ou image (data URL, ou « asset:<id>/fichier »). */
+  wallpaper?: { dynamic?: string; image?: string } | null;
+  /** Icônes d'applis du thème : nom de l'exe en minuscules → image. */
+  appIcons?: Record<string, string>;
   description?: string;
   colors: {
     window: string;

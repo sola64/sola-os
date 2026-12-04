@@ -216,6 +216,7 @@ async function renderAccent() {
     ["yellow", "Jaune", "#ffd60a"],
     ["green", "Vert", "#32d74b"],
     ["graphite", "Graphite", "#8e8e93"],
+    ["wallpaper", "Fond d'écran", "radial-gradient(circle at 30% 30%, #ffd27a, #e8745a 45%, #3d5aa8 80%)"],
     ["theme", "Thème", "linear-gradient(135deg, var(--sola-accent), var(--sola-accent-2))"],
   ];
   const label = h("span", { class: "swatch-name" }, SWATCHES.find(([v]) => v === src)?.[1] ?? "");
@@ -235,12 +236,110 @@ async function renderAccent() {
     h("div", { class: "row" },
       h("div", { class: "row-text" },
         h("div", { class: "row-title" }, "Couleur d'accent"),
-        h("div", { class: "row-sub" }, "Boutons, interrupteurs, sélections et pastilles partout dans Sola OS. « Windows » suit la couleur choisie dans Windows."),
+        h("div", { class: "row-sub" }, "Boutons, interrupteurs, sélections et pastilles partout dans Sola OS. « Windows » suit la couleur choisie dans Windows, « Fond d'écran » la couleur dominante de ton fond."),
       ),
       h("div", { class: "swatch-col" }, swatches, label),
     ),
     await motionRow(),
     await iconsRow(),
+  );
+}
+
+// ---------- fond d'écran dynamique et thème jour / nuit ----------
+interface SunInfo {
+  wallpaper: string;
+  themeWallpaper: boolean;
+  autoTheme: boolean;
+  dayTheme: string;
+  nightTheme: string;
+  styles: { id: string; name: string }[];
+  sun: { elevation: number; evening: boolean; sunrise: string | null; sunset: string | null };
+}
+
+async function renderSun() {
+  const info = await invoke<SunInfo>("appearance_get").catch(() => null);
+  if (!info) return;
+  const set = (patch: Partial<SunInfo>) => invoke("appearance_set", { patch }).catch(() => {});
+
+  // Tuiles des fonds : « Le mien » puis les fonds dynamiques, avec un aperçu à l'heure actuelle.
+  const grid = $("wall-grid");
+  const tiles: HTMLButtonElement[] = [];
+  const pick = (id: string, b: HTMLButtonElement) => {
+    tiles.forEach((t) => t.classList.toggle("on", t === b));
+    void set({ wallpaper: id });
+    toast(id ? "Fond d'écran dynamique appliqué" : "Ton fond d'écran est remis");
+  };
+  const tile = (id: string, name: string, sub: string) => {
+    const img = h("div", { class: "wall-img" });
+    const b = h("button", { class: `wall-tile${info.wallpaper === id ? " on" : ""}` }, img, h("div", { class: "wall-name" }, name), h("div", { class: "wall-sub" }, sub)) as HTMLButtonElement;
+    b.addEventListener("click", () => pick(id, b));
+    tiles.push(b);
+    return { b, img };
+  };
+  const mine = tile("", "Le mien", "Celui de Windows");
+  mine.img.classList.add("mine");
+  void invoke<string | null>("wallpaper_path").then((p) => {
+    if (p) mine.img.style.backgroundImage = `url("${convertFileSrc(p)}")`;
+  });
+  const dyn = info.styles.map((s) => {
+    const t = tile(s.id, s.name, "Dynamique");
+    // Survol : le fond défile de l'aube à la nuit, comme l'aperçu des fonds dynamiques du Mac.
+    const frames: string[] = [];
+    void invoke<string | null>("wallpaper_preview", { style: s.id }).then((u) => u && (t.img.style.backgroundImage = `url("${u}")`));
+    let timer = 0;
+    t.b.addEventListener("mouseenter", async () => {
+      if (!frames.length) {
+        for (const e of [-14, -4, 2, 10, 30, 50, 10, 2, -4]) frames.push((await invoke<string | null>("wallpaper_preview", { style: s.id, elevation: e })) ?? "");
+      }
+      let i = 0;
+      clearInterval(timer);
+      timer = window.setInterval(() => {
+        if (frames[i]) t.img.style.backgroundImage = `url("${frames[i]}")`;
+        i = (i + 1) % frames.length;
+      }, 420);
+    });
+    t.b.addEventListener("mouseleave", () => {
+      clearInterval(timer);
+      void invoke<string | null>("wallpaper_preview", { style: s.id }).then((u) => u && (t.img.style.backgroundImage = `url("${u}")`));
+    });
+    return t.b;
+  });
+  grid.replaceChildren(mine.b, ...dyn);
+
+  const themeSel = (cur: string, onPick: (v: string) => void) => {
+    const sel = h("select", { class: "select" }) as HTMLSelectElement;
+    for (const t of snap.themes) {
+      const o = h("option", { value: t.id }, t.name) as HTMLOptionElement;
+      o.selected = t.id === cur;
+      sel.append(o);
+    }
+    sel.addEventListener("change", () => onPick(sel.value));
+    return sel;
+  };
+  const sunTxt = info.sun.sunrise && info.sun.sunset ? `Aujourd'hui : lever à ${info.sun.sunrise}, coucher à ${info.sun.sunset}.` : "";
+  const day = themeSel(info.dayTheme, (v) => void set({ dayTheme: v }));
+  const night = themeSel(info.nightTheme, (v) => void set({ nightTheme: v }));
+  const pair = h("div", { class: "sun-pair" }, h("label", {}, h("span", { html: icon("sun") }), day), h("label", {}, h("span", { html: icon("moon") }), night));
+  pair.classList.toggle("off", !info.autoTheme);
+  $("sun-card").replaceChildren(
+    h("div", { class: "row" },
+      h("div", { class: "row-text" },
+        h("div", { class: "row-title" }, "Thème automatique"),
+        h("div", { class: "row-sub" }, `Un thème le jour, un autre la nuit, comme l'apparence « Auto » du Mac. ${sunTxt} La ville de la météo (Island) sert à calculer l'heure du soleil.`),
+      ),
+      switchEl(info.autoTheme, (v) => {
+        pair.classList.toggle("off", !v);
+        void set({ autoTheme: v });
+      }),
+    ),
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Thèmes du jour et de la nuit")), pair),
+    h("div", { class: "row" },
+      h("div", { class: "row-text" },
+        h("div", { class: "row-title" }, "Fond d'écran des thèmes"),
+        h("div", { class: "row-sub" }, "Quand « Le mien » est choisi, un thème qui a son propre fond d'écran l'applique avec lui."),
+      ),
+      switchEl(info.themeWallpaper, (v) => void set({ themeWallpaper: v })),
+    ),
   );
 }
 
@@ -439,6 +538,7 @@ interface IslandOptions {
   downloadsToShelf: boolean;
   privacyAlerts: boolean;
   windowsNotifications: boolean;
+  notifStyle?: "island" | "banner";
   bluetoothBattery: boolean;
   dualsenseFullMode: boolean;
   visualizer: boolean;
@@ -465,7 +565,7 @@ const ISLAND_FIELDS: Field[] = [
   { key: "downloadsToShelf", kind: "switch", title: "Téléchargements vers l'étagère", sub: "Chaque fichier téléchargé arrive sur l'étagère." },
   { key: "visualizer", kind: "switch", title: "Visualiseur audio réel", sub: "Suit le son des haut-parleurs. Rien n'est enregistré." },
   { key: "lyrics", kind: "switch", title: "Paroles synchronisées", sub: "LRCLIB, gratuit et sans compte : seuls l'artiste, le titre et la durée sont envoyés." },
-  { key: "windowsNotifications", kind: "switch", title: "Notifications Windows", sub: "Discord, WhatsApp, mails… dans l'Island. Rien n'est enregistré." },
+  { key: "windowsNotifications", kind: "switch", title: "Notifications Windows", sub: "Discord, WhatsApp, mails… dans l'Island ou en bannières (voir « Style des notifications »). Rien n'est enregistré." },
   { key: "privacyAlerts", kind: "switch", title: "Alerte caméra / micro", sub: "Prévient quand une appli se met à filmer ou à écouter." },
   { key: "bluetoothBattery", kind: "switch", title: "Batteries Bluetooth", sub: "Casques, souris, manettes : niveau dans l'onglet Appareils, alerte sous 15 %." },
   { key: "dualsenseFullMode", kind: "switch", title: "Batterie de la DualSense en Bluetooth", sub: "Nécessaire pour lire sa batterie, comme le fait Steam." },
@@ -535,6 +635,41 @@ function renderIsland() {
         ),
       ),
       seg,
+    ),
+  );
+
+  // Où s'affichent les notifications de Windows : dans l'Island, ou en bannières comme sur Mac.
+  const style = opts.notifStyle ?? "island";
+  const notifSeg = h(
+    "div",
+    { class: "seg" },
+    ...(["island", "banner"] as const).map((s) =>
+      h(
+        "button",
+        {
+          class: s === style ? "active" : "",
+          onclick: async () => {
+            if (s === (opts.notifStyle ?? "island")) return;
+            await api.setModuleOptions("island", { notifStyle: s }).catch((e) => toast(String(e)));
+            toast(s === "banner" ? "Notifications en bannières, en haut à droite" : "Notifications dans l'Island");
+            await refresh();
+          },
+        },
+        s === "island" ? "Dans l'Island" : "Bannières",
+      ),
+    ),
+  );
+  rows.push(
+    h(
+      "div",
+      { class: "row" },
+      h(
+        "div",
+        { class: "row-text" },
+        h("div", { class: "row-title" }, "Style des notifications"),
+        h("div", { class: "row-sub" }, "« Bannières » : en haut à droite de l'écran, comme sur Mac. Elles s'empilent, partent seules, un clic ouvre l'appli, un glissé vers la droite efface."),
+      ),
+      notifSeg,
     ),
   );
 
@@ -803,7 +938,21 @@ function renderSaver() {
     row("Économiseur d'écran", "L'heure en grand sur ton fond d'écran flouté. Jamais pendant un jeu ou une vidéo.", switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
     row("Démarrer après", "Sans toucher à la souris ni au clavier.", h("div", { class: "row-end" }, delay, h("button", { class: "btn", onclick: () => void invoke("screensaver_preview") }, "Aperçu"))),
     h("div", { class: "row", id: "game-row" }),
+    h("div", { class: "row", id: "ql-row" }),
+    h("div", { class: "row", id: "lock-row" }),
   );
+  void invoke<boolean>("lock_screen_get").then((on) => {
+    $("lock-row").replaceChildren(
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Écran de verrouillage Sola"), h("div", { class: "row-sub" }, "« Verrouiller l'écran » (menu Sola, coin actif) affiche une grande horloge et la musique, comme sur Mac. Glisse vers le haut : le vrai verrouillage de Windows prend le relais (PIN, Windows Hello). Sola OS ne voit jamais ton mot de passe ; Win+L verrouille directement Windows.")),
+      switchEl(on, (v) => void invoke("lock_screen_set", { on: v })),
+    );
+  });
+  void invoke<boolean>("quicklook_get").then((on) => {
+    $("ql-row").replaceChildren(
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Aperçu rapide"), h("div", { class: "row-sub" }, "Comme sur Mac : barre Espace sur un fichier sélectionné dans l'Explorateur ou sur le bureau pour le voir en grand. Espace ou Échap pour refermer.")),
+      switchEl(on, (v) => void invoke("quicklook_set", { on: v })),
+    );
+  });
   void invoke<boolean>("game_mode_get").then((on) => {
     $("game-row").replaceChildren(
       h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Mode jeu automatique"), h("div", { class: "row-sub" }, "Pendant un jeu ou une vidéo en plein écran, Sola OS se met en pause : aucun impact sur les FPS.")),
@@ -1198,6 +1347,7 @@ async function refresh(full = true) {
   snap = await api.snapshot();
   renderModules();
   void renderAccent();
+  void renderSun();
   renderThemes();
   renderGeneral();
   if (full) {

@@ -248,7 +248,7 @@ function confirmPower(action: string, question: string) {
 $("logo").addEventListener("click", (e) =>
   openMenu("logo", e.currentTarget as HTMLElement, [
     { label: "À propos de Sola OS", run: () => void invoke("open_settings_page", { page: "about" }) },
-    { label: "À propos de ce PC", run: () => open("ms-settings:about") },
+    { label: "À propos de ce PC", run: () => void invoke("about_open") },
     "sep",
     { label: "Réglages de Sola OS…", run: () => void api.openSettings() },
     { label: "Paramètres Windows…", kbd: "⊞ I", run: () => open("ms-settings:") },
@@ -260,7 +260,7 @@ $("logo").addEventListener("click", (e) =>
     { label: "Redémarrer…", run: () => confirmPower("restart", "Redémarrer le PC maintenant ? Les documents non enregistrés seront perdus.") },
     { label: "Éteindre…", run: () => confirmPower("shutdown", "Éteindre le PC maintenant ? Les documents non enregistrés seront perdus.") },
     "sep",
-    { label: "Verrouiller l'écran", kbd: "⊞ L", run: () => void invoke("power_action", { action: "lock" }) },
+    { label: "Verrouiller l'écran", run: () => void invoke("power_action", { action: "lock" }) },
     { label: "Fermer la session…", run: () => confirmPower("logout", "Fermer la session ? Les applis ouvertes seront fermées.") },
   ]),
 );

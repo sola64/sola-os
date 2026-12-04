@@ -116,6 +116,13 @@ pub fn active(app: &AppHandle) -> Value {
         let l = |c: u8| c as u16 + (255 - c as u16) * 2 / 5;
         theme["colors"]["accent2"] = Value::String(format!("#{:02x}{:02x}{:02x}", l(r), l(g), l(b)));
     }
+    if cfg.accent == "wallpaper" {
+        if let Some((r, g, b)) = crate::services::appearance::wallpaper_accent() {
+            theme["colors"]["accent"] = Value::String(format!("#{r:02x}{g:02x}{b:02x}"));
+            let l = |c: u8| c as u16 + (255 - c as u16) * 2 / 5;
+            theme["colors"]["accent2"] = Value::String(format!("#{:02x}{:02x}{:02x}", l(r), l(g), l(b)));
+        }
+    }
     if cfg.accent == "windows" {
         if let Some((r, g, b)) = windows_accent() {
             theme["colors"]["accent"] = Value::String(format!("#{r:02x}{g:02x}{b:02x}"));
@@ -124,7 +131,9 @@ pub fn active(app: &AppHandle) -> Value {
             theme["colors"]["accent2"] = Value::String(format!("#{:02x}{:02x}{:02x}", l(r), l(g), l(b)));
         }
     }
-    theme["icons"] = Value::String(cfg.icons.clone());
+    // Le Dock redemande ses icônes quand cette valeur change : on y ajoute le thème s'il a ses icônes.
+    let own_icons = theme["appIcons"].as_object().is_some_and(|m| !m.is_empty());
+    theme["icons"] = Value::String(if own_icons { format!("{}:{}", cfg.icons, cfg.theme) } else { cfg.icons.clone() });
     // Réglage « Animations » (Réglages › Apparence) : appliqué par-dessus le thème.
     let speed = theme["animation"]["speed"].as_f64().unwrap_or(1.0);
     match cfg.motion.as_str() {
@@ -189,6 +198,8 @@ pub fn apply_material(win: &WebviewWindow, theme: &Value) {
 
 /// Envoie le thème actif à toutes les fenêtres (changement à chaud).
 pub fn broadcast(app: &AppHandle) {
+    forget_theme_icons();
+    crate::services::appearance::poke(); // fond d'écran du thème
     let theme = active(app);
     // Fenêtre touchée sur le thread de l'interface uniquement (voir modules::screens::on_main).
     let t = theme.clone();
@@ -264,11 +275,129 @@ pub fn save(app: &AppHandle, mut theme: Value) -> Result<String, String> {
     }
     theme["id"] = Value::String(id.clone());
     theme["name"] = Value::String(if name.is_empty() { "Mon thème".into() } else { name });
+    extract_assets(app, &id, &mut theme);
+    forget_theme_icons();
     let dir = themes_dir(app);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?;
     std::fs::write(dir.join(format!("{id}.json")), text).map_err(|e| format!("écriture impossible : {e}"))?;
     Ok(id)
+}
+
+// ---------- Fond d'écran et icônes d'un thème ----------
+//
+// Dans le JSON du thème : "wallpaper": { "dynamic": "dunes" } ou { "image": … },
+// "appIcons": { "discord": …, "steam": … } (clé = nom de l'exe, en minuscules).
+// À l'import, les images (data URL) sont rangées dans « <id>.assets » à côté du JSON, qui ne garde
+// que « asset:<id>/<fichier> » (JSON léger, liste des thèmes rapide). À l'export, elles y sont remises.
+
+fn assets_root(app: &AppHandle) -> PathBuf {
+    themes_dir(app)
+}
+
+/// Fichier désigné par « asset:<id>/<fichier> ».
+pub fn asset_path(app: &AppHandle, value: &str) -> Option<PathBuf> {
+    let rest = value.strip_prefix("asset:")?;
+    let (id, file) = rest.split_once('/')?;
+    if id.contains("..") || file.contains("..") || id.contains(['\\', ':']) || file.contains(':') {
+        return None;
+    }
+    Some(assets_root(app).join(format!("{id}.assets")).join(file))
+}
+
+fn write_data_url(app: &AppHandle, id: &str, name: &str, data: &str) -> Option<String> {
+    use base64::Engine;
+    let (head, b64) = data.split_once(',')?;
+    let ext = if head.contains("png") { "png" } else if head.contains("webp") { "webp" } else { "jpg" };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()?;
+    let file = format!("{name}.{ext}");
+    let dir = assets_root(app).join(format!("{id}.assets"));
+    let path = dir.join(&file);
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    std::fs::write(&path, bytes).ok()?;
+    Some(format!("asset:{id}/{file}"))
+}
+
+fn read_data_url(app: &AppHandle, value: &str) -> Option<String> {
+    use base64::Engine;
+    let path = asset_path(app, value)?;
+    let bytes = std::fs::read(&path).ok()?;
+    let ext = path.extension()?.to_string_lossy().to_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => "image/jpeg",
+    };
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// Clé d'icône : nom d'exe en minuscules, lettres et chiffres seulement (« Discord.exe » → « discord »).
+pub fn icon_key(s: &str) -> String {
+    let s = s.to_lowercase();
+    let s = s.strip_suffix(".exe").or_else(|| s.strip_suffix(".png")).unwrap_or(&s);
+    s.chars().filter(|c| c.is_ascii_alphanumeric()).collect()
+}
+
+/// Range les images intégrées (data URL) du thème dans son dossier « .assets ».
+fn extract_assets(app: &AppHandle, id: &str, theme: &mut Value) {
+    if let Some(data) = theme["wallpaper"]["image"].as_str().filter(|d| d.starts_with("data:")).map(str::to_string) {
+        match write_data_url(app, id, "wallpaper", &data) {
+            Some(a) => theme["wallpaper"]["image"] = Value::String(a),
+            None => theme["wallpaper"] = Value::Null,
+        }
+    }
+    if let Some(map) = theme["appIcons"].as_object().cloned() {
+        let mut out = serde_json::Map::new();
+        for (k, v) in map {
+            let key = icon_key(&k);
+            let Some(s) = v.as_str() else { continue };
+            if key.is_empty() {
+                continue;
+            }
+            let val = if s.starts_with("data:") { write_data_url(app, id, &format!("icons/{key}"), s) } else { Some(s.to_string()) };
+            if let Some(val) = val {
+                out.insert(key, Value::String(val));
+            }
+        }
+        theme["appIcons"] = Value::Object(out);
+    }
+}
+
+/// Inverse de extract_assets : pour un fichier de thème autonome (export, partage).
+fn embed_assets(app: &AppHandle, theme: &mut Value) {
+    if let Some(a) = theme["wallpaper"]["image"].as_str().filter(|s| s.starts_with("asset:")).map(str::to_string) {
+        if let Some(d) = read_data_url(app, &a) {
+            theme["wallpaper"]["image"] = Value::String(d);
+        }
+    }
+    if let Some(map) = theme["appIcons"].as_object_mut() {
+        for v in map.values_mut() {
+            if let Some(d) = v.as_str().filter(|s| s.starts_with("asset:")).and_then(|a| read_data_url(app, a)) {
+                *v = Value::String(d);
+            }
+        }
+    }
+}
+
+/// Icônes du thème actif (clé d'exe → fichier), relues seulement quand le thème change.
+static THEME_ICONS: std::sync::Mutex<Option<(String, std::collections::HashMap<String, PathBuf>)>> = std::sync::Mutex::new(None);
+
+pub fn theme_icon(app: &AppHandle, key: &str) -> Option<PathBuf> {
+    let id = config::get(app).theme;
+    let mut cache = THEME_ICONS.lock().unwrap();
+    if cache.as_ref().is_none_or(|(i, _)| *i != id) {
+        let theme = load(app, &id);
+        let map = theme["appIcons"]
+            .as_object()
+            .map(|m| m.iter().filter_map(|(k, v)| Some((icon_key(k), asset_path(app, v.as_str()?)?))).collect())
+            .unwrap_or_default();
+        *cache = Some((id, map));
+    }
+    cache.as_ref()?.1.get(key).filter(|p| p.exists()).cloned()
+}
+
+fn forget_theme_icons() {
+    *THEME_ICONS.lock().unwrap() = None;
 }
 
 pub fn delete(app: &AppHandle, id: &str) -> Result<(), String> {
@@ -277,6 +406,7 @@ pub fn delete(app: &AppHandle, id: &str) -> Result<(), String> {
     }
     let path = find_path(app, id).ok_or("thème introuvable")?;
     std::fs::remove_file(path).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir_all(assets_root(app).join(format!("{id}.assets")));
     if config::get(app).theme == id {
         config::update(app, |c| c.theme = DEFAULT_THEME.to_string());
     }
@@ -293,7 +423,8 @@ pub fn preview(app: &AppHandle, theme: &Value) {
 
 /// Exporte un thème dans le dossier Téléchargements et renvoie le chemin.
 pub fn export(app: &AppHandle, id: &str) -> Result<String, String> {
-    let theme = load(app, id);
+    let mut theme = load(app, id);
+    embed_assets(app, &mut theme);
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
     let path = dir.join(format!("{id}.sola-theme.json"));
     let text = serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?;

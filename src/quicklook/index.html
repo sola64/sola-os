@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aperçu rapide</title>
+    <script type="module" src="./quicklook.ts"></script>
+  </head>
+  <body>
+    <div class="ql" id="ql">
+      <header class="bar" data-tauri-drag-region>
+        <button class="b close" id="close" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
+        <div class="name" id="name" data-tauri-drag-region></div>
+        <button class="b open" id="open">Ouvrir</button>
+      </header>
+      <main id="view"></main>
+      <footer id="meta"></footer>
+    </div>
+  </body>
+</html>

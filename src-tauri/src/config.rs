@@ -43,6 +43,20 @@ pub struct Config {
     pub focus_allow: BTreeMap<String, Vec<String>>,
     /// Mode jeu automatique : Sola OS se fait discret pendant un jeu ou une vidéo en plein écran.
     pub game_mode: bool,
+    /// Fond d'écran : "" (le mien), "dunes" / "montagnes" / "vagues" (dynamiques) ou "theme".
+    pub wallpaper: String,
+    /// Fond d'écran de l'utilisateur avant le nôtre (« chemin|style »), remis quand on revient au sien.
+    pub wallpaper_before: String,
+    /// Le fond d'écran d'un thème (s'il en a un) s'applique avec lui.
+    pub theme_wallpaper: bool,
+    /// Thème jour / nuit automatique (lever et coucher du soleil).
+    pub auto_theme: bool,
+    pub day_theme: String,
+    pub night_theme: String,
+    /// Aperçu rapide : barre Espace sur un fichier de l'Explorateur.
+    pub quick_look: bool,
+    /// « Verrouiller l'écran » passe par l'écran de verrouillage Sola (façon Mac) avant celui de Windows.
+    pub lock_screen: bool,
     pub modules: BTreeMap<String, ModuleConfig>,
 }
 
@@ -55,6 +69,14 @@ impl Default for Config {
                 ("game".to_string(), vec!["Discord".to_string()]),
             ]),
             game_mode: true,
+            wallpaper: String::new(),
+            wallpaper_before: String::new(),
+            theme_wallpaper: true,
+            auto_theme: false,
+            day_theme: "clair".into(),
+            night_theme: "sola-nuit".into(),
+            quick_look: true,
+            lock_screen: true,
             modules: BTreeMap::new() }
     }
 }
