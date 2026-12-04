@@ -1816,3 +1816,13 @@
   color: rgba(255, 255, 255, 0.7);
   white-space: nowrap;
 }
+
+/* Carte empilée visible sur fond sombre aussi (comme les notifications empilées du Mac). */
+.peek {
+  height: 16px;
+  margin-top: -8px;
+  background: linear-gradient(180deg, #55555c, #46464c);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 8px 16px -6px rgba(0, 0, 0, 0.6);
+}
