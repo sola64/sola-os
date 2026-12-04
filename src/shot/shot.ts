@@ -71,11 +71,15 @@ function draw() {
 
 async function main() {
   await initTheme();
-  await on<[string, number]>("shot://start", ([path, stamp]) => {
+  const show = ([path, stamp]: [string, number]) => {
     sel.hidden = true;
     start = null;
     frozen.src = `${convertFileSrc(path)}?${stamp}`;
-  });
+  };
+  await on<[string, number]>("shot://start", show);
+  // Première capture : la page vient d'être créée et a pu manquer l'annonce.
+  const p = await invoke<[string, number] | null>("shot_pending").catch(() => null);
+  if (p) show(p);
 }
 
 void main();

@@ -109,6 +109,7 @@ pub fn run() {
             commands::tray_open,
             commands::tray_quit,
             commands::lights_action,
+            commands::shot_pending,
             commands::appmenu_list,
             commands::appmenu_sub,
             commands::appmenu_run,
@@ -227,6 +228,13 @@ pub fn run() {
                 std::process::exit(0);
             }
             let t_srv = std::time::Instant::now();
+            // Dossier des captures (écran figé, effet génie) : lisible par les pages. La règle générale
+            // de tauri.conf.json ne le laissait pas passer (fichiers refusés, écran noir à la capture).
+            {
+                let shots = config::config_dir(&handle).join("shots");
+                let _ = std::fs::create_dir_all(&shots);
+                let _ = handle.asset_protocol_scope().allow_directory(&shots, true);
+            }
             services::init(&handle);
             config::log(&format!("démarrage : services prêts en {} ms", t_srv.elapsed().as_millis()));
 

@@ -1250,3 +1250,9 @@ pub async fn tray_quit(path: String) {
 pub async fn lights_action(kind: String) {
     crate::modules::lights::action(&kind);
 }
+
+/// Capture de zone en attente (voir screenshot::pending).
+#[tauri::command]
+pub fn shot_pending() -> Option<(String, i64)> {
+    crate::services::screenshot::pending()
+}

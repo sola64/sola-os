@@ -22,6 +22,13 @@ struct Frozen {
     rgba: Vec<u8>,
 }
 static FROZEN: Mutex<Option<Frozen>> = Mutex::new(None);
+/// Capture de zone en cours (fichier de l'écran figé, horodatage) : la page la demande à son
+/// chargement, car à la toute première capture elle n'est pas encore prête quand on la prévient.
+static PENDING: Mutex<Option<(String, i64)>> = Mutex::new(None);
+
+pub fn pending() -> Option<(String, i64)> {
+    PENDING.lock().unwrap().clone()
+}
 /// Rectangle (pixels réels) de l'écran de la dernière capture : pour placer la vignette.
 static MON: Mutex<(i32, i32, i32, i32)> = Mutex::new((0, 0, 0, 0));
 
@@ -148,6 +155,7 @@ fn zone(app: &AppHandle) {
     let _ = win.set_size(PhysicalSize::new(m.size().width, m.size().height));
     let _ = win.set_position(PhysicalPosition::new(m.position().x, m.position().y));
     let stamp = chrono::Local::now().timestamp_millis();
+    *PENDING.lock().unwrap() = Some((frozen.to_string_lossy().to_string(), stamp));
     let _ = app.emit_to(overlay_label().as_str(), "shot://start", (frozen.to_string_lossy().to_string(), stamp));
     let _ = win.show();
     let _ = win.set_focus();
@@ -161,6 +169,7 @@ fn full(app: &AppHandle) {
 
 /// Fin de la sélection (rectangle en pixels réels de l'écran figé).
 pub fn finish(app: &AppHandle, x: u32, y: u32, w: u32, h: u32) {
+    *PENDING.lock().unwrap() = None;
     cancel(app);
     let Some(f) = FROZEN.lock().unwrap().take() else { return };
     let (x, y) = (x.min(f.w.saturating_sub(1)), y.min(f.h.saturating_sub(1)));
@@ -178,6 +187,7 @@ pub fn finish(app: &AppHandle, x: u32, y: u32, w: u32, h: u32) {
 }
 
 pub fn cancel(app: &AppHandle) {
+    *PENDING.lock().unwrap() = None;
     if let Some(w) = app.get_webview_window(&overlay_label()) {
         let _ = w.hide();
     }
