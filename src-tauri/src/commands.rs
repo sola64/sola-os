@@ -660,7 +660,7 @@ pub async fn theme_delete(id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn theme_preview(app: AppHandle, theme: Value) {
+pub async fn theme_preview(app: AppHandle, theme: Value) {
     themes::preview(&app, &theme);
 }
 
@@ -742,7 +742,7 @@ pub async fn power_action(action: String) -> Result<(), String> {
 
 /// Réglages › Coins actifs : bouton « Essayer ».
 #[tauri::command]
-pub fn hotcorner_try(action: String) {
+pub async fn hotcorner_try(action: String) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(300));
         crate::modules::hotcorners::trigger(&action);
@@ -1020,7 +1020,7 @@ pub async fn launchpad_toggle() {
 }
 
 #[tauri::command]
-pub fn launchpad_hide() {
+pub async fn launchpad_hide() {
     crate::modules::launchpad::hide(crate::modules::screens::app());
 }
 
@@ -1035,12 +1035,12 @@ pub fn snap_apply(action: String) {
 
 /// Rectangle choisi (pixels réels de l'écran figé).
 #[tauri::command]
-pub fn shot_finish(app: AppHandle, x: u32, y: u32, w: u32, h: u32) {
+pub async fn shot_finish(app: AppHandle, x: u32, y: u32, w: u32, h: u32) {
     crate::services::screenshot::finish(&app, x, y, w, h);
 }
 
 #[tauri::command]
-pub fn shot_cancel(app: AppHandle) {
+pub async fn shot_cancel(app: AppHandle) {
     crate::services::screenshot::cancel(&app);
 }
 
@@ -1051,7 +1051,7 @@ pub async fn shot_open(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn shot_hide_thumb(app: AppHandle) {
+pub async fn shot_hide_thumb(app: AppHandle) {
     crate::services::screenshot::hide_thumb(&app);
 }
 
@@ -1078,13 +1078,13 @@ pub fn mission_slots(app: AppHandle, slots: Vec<crate::modules::previews::Slot>)
 }
 
 #[tauri::command]
-pub fn mission_hide(app: AppHandle) {
+pub async fn mission_hide(app: AppHandle) {
     crate::modules::mission::hide(&app);
 }
 
 /// Fenêtre choisie : on ferme Mission Control et on la passe au premier plan.
 #[tauri::command]
-pub fn mission_activate(app: AppHandle, hwnd: String) {
+pub async fn mission_activate(app: AppHandle, hwnd: String) {
     crate::modules::mission::hide(&app);
     crate::services::windows::activate(&hwnd);
 }
@@ -1115,7 +1115,7 @@ pub fn switcher_pick(index: usize) {
 // ---------- Réglages sur une page précise ----------
 
 #[tauri::command]
-pub fn open_settings_page(page: String) {
+pub async fn open_settings_page(page: String) {
     crate::settings::open_page(crate::modules::screens::app(), page);
 }
 
@@ -1125,7 +1125,7 @@ pub fn settings_take_page() -> Option<String> {
 }
 
 #[tauri::command]
-pub fn screensaver_preview() {
+pub async fn screensaver_preview() {
     crate::modules::screensaver::preview(crate::modules::screens::app());
 }
 
@@ -1173,13 +1173,13 @@ pub struct GenieShot {
 }
 
 #[tauri::command]
-pub fn genie_play(shot: GenieShot, label: String, icon: [f64; 4]) {
+pub async fn genie_play(shot: GenieShot, label: String, icon: [f64; 4]) {
     let s = crate::modules::genie::Shot { path: shot.path, x: shot.x, y: shot.y, w: shot.w, h: shot.h };
     crate::modules::genie::play(crate::modules::screens::app(), s, label, icon);
 }
 
 #[tauri::command]
-pub fn genie_done() {
+pub async fn genie_done() {
     crate::modules::genie::done(crate::modules::screens::app());
 }
 
@@ -1247,6 +1247,6 @@ pub async fn tray_quit(path: String) {
 // ---------- Boutons façon Mac ----------
 
 #[tauri::command]
-pub fn lights_action(kind: String) {
+pub async fn lights_action(kind: String) {
     crate::modules::lights::action(&kind);
 }
