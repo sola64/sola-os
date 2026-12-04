@@ -1262,3 +1262,9 @@ pub fn shot_pending() -> Option<(String, i64)> {
 pub fn shot_thumb_pending() -> Option<crate::services::screenshot::Thumb> {
     crate::services::screenshot::thumb_pending()
 }
+
+/// Dernière couleur des boutons façon Mac (la page la demande à son chargement).
+#[tauri::command]
+pub fn lights_state() -> Option<crate::modules::lights::Show> {
+    crate::modules::lights::last()
+}

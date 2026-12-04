@@ -24,8 +24,20 @@ static TARGET: AtomicIsize = AtomicIsize::new(0);
 static OVERLAY: AtomicIsize = AtomicIsize::new(0);
 static MOVING: AtomicBool = AtomicBool::new(false);
 
+/// Dernier état envoyé à la page (elle le redemande en se chargeant : le premier envoi peut la précéder).
+static LAST: std::sync::Mutex<Option<Show>> = std::sync::Mutex::new(None);
+
+fn remember(s: Show) -> Show {
+    *LAST.lock().unwrap() = Some(s.clone());
+    s
+}
+
+pub fn last() -> Option<Show> {
+    LAST.lock().unwrap().clone()
+}
+
 #[derive(Serialize, Clone)]
-struct Show {
+pub struct Show {
     bg: String,
     maximized: bool,
 }
@@ -217,14 +229,14 @@ mod hook {
                     let h = HWND(target as _);
                     if let Some(r) = buttons(h) {
                         let maximized = unsafe { IsZoomed(h).as_bool() };
-                        let _ = crate::modules::screens::app().emit_to(label().as_str(), SHOW_EVENT, Show { bg: caption_color(&r), maximized });
+                        let _ = crate::modules::screens::app().emit_to(label().as_str(), SHOW_EVENT, remember(Show { bg: caption_color(&r), maximized }));
                     }
                 }
             });
         }
         let maximized = unsafe { IsZoomed(fg).as_bool() };
         let app = crate::modules::screens::app();
-        let _ = app.emit_to(label().as_str(), SHOW_EVENT, Show { bg, maximized });
+        let _ = app.emit_to(label().as_str(), SHOW_EVENT, remember(Show { bg, maximized }));
         unsafe {
             let _ = SetWindowPos(
                 HWND(o as _),

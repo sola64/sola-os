@@ -11,7 +11,10 @@ document.querySelectorAll<HTMLButtonElement>(".l").forEach((b) =>
 );
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
-void on<Show>("lights://show", (s) => {
+const apply = (s: Show) => {
   document.body.style.background = s.bg;
   document.body.classList.toggle("maxed", s.maximized);
-});
+};
+void on<Show>("lights://show", apply);
+// Au chargement : la couleur a pu être envoyée avant que la page soit prête.
+void invoke<Show | null>("lights_state").then((s) => s && apply(s)).catch(() => {});
