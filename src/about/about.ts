@@ -24,6 +24,8 @@ const go = (b: number) => {
   return `${Math.round(b / 1e6)} Mo`;
 };
 const ram = (b: number) => `${Math.round(b / 1024 ** 3)} Go`;
+// Mémoire installée : Windows en réserve un peu (31,2 Go visibles pour 32 Go de barrettes).
+const installed = (b: number) => { const g = b / 1024 ** 3; return `${[2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256].find((s) => s >= g - 0.05) ?? Math.ceil(g)} Go`; };
 const uptime = (s: number) => {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return d ? `${d} j ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
@@ -52,6 +54,7 @@ function device(laptop: boolean, wall: string | null) {
 }
 
 function render(p: PcInfo, wall: string | null) {
+  p.gpus.sort((a, b) => b.memory - a.memory); // la carte graphique principale d'abord
   device(p.laptop, wall);
   $("os").textContent = p.os || "Windows";
   $("osver").textContent = [p.osVersion && `Version ${p.osVersion}`, p.build && `build ${p.build}`].filter(Boolean).join(" · ");
@@ -59,8 +62,8 @@ function render(p: PcInfo, wall: string | null) {
   const rows: [string, string][] = [
     ["Appareil", model],
     ["Nom", p.computer],
-    ["Processeur", p.cpu + (p.cores ? ` · ${p.cores} cœurs logiques` : "")],
-    ["Mémoire", p.ram ? ram(p.ram) : "—"],
+    ["Processeur", p.cpu + (p.cores ? ` · ${p.cores} cœurs` : "")],
+    ["Mémoire", p.ram ? installed(p.ram) : "—"],
     ...p.gpus.map((g, i): [string, string] => [i ? "" : p.gpus.length > 1 ? "Graphismes" : "Graphisme", g.name + (g.memory > 256e6 ? ` · ${ram(g.memory)}` : "")]),
     ["Allumé depuis", uptime(p.uptimeSecs)],
   ];

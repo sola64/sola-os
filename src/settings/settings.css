@@ -1784,3 +1784,10 @@ h2,
   width: 16px;
   height: 16px;
 }
+.warn-note {
+  margin: -4px 0 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #ff9f0a 14%, transparent);
+  color: color-mix(in srgb, #ffd28a 80%, var(--sola-text));
+}

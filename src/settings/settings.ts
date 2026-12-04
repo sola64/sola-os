@@ -249,6 +249,7 @@ async function renderAccent() {
 interface SunInfo {
   wallpaper: string;
   themeWallpaper: boolean;
+  liveWallpaper?: boolean;
   autoTheme: boolean;
   dayTheme: string;
   nightTheme: string;
@@ -305,6 +306,9 @@ async function renderSun() {
     return t.b;
   });
   grid.replaceChildren(mine.b, ...dyn);
+  // Wallpaper Engine dessine par-dessus le fond de Windows : on prévient, sinon on croirait que rien ne change.
+  document.getElementById("live-note")?.remove();
+  if (info.liveWallpaper) grid.after(h("p", { class: "hint warn-note", id: "live-note" }, "Wallpaper Engine est lancé : il affiche son propre fond par-dessus celui de Windows. Pour voir un fond dynamique, mets Wallpaper Engine en pause ou quitte-le."));
 
   const themeSel = (cur: string, onPick: (v: string) => void) => {
     const sel = h("select", { class: "select" }) as HTMLSelectElement;

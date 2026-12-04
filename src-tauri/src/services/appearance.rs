@@ -379,6 +379,37 @@ fn set_wallpaper(path: &str, style: &str) -> bool {
     }
 }
 
+fn backup_dir(app: &AppHandle) -> PathBuf {
+    let d = crate::config::config_dir(app).join("wallpaper-backup");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+/// Wallpaper Engine (ou Lively) dessine son propre fond par-dessus celui de Windows.
+pub fn live_wallpaper_running() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        let mut found = false;
+        while ok {
+            let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+            let name = String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase();
+            if name == "wallpaper64.exe" || name == "wallpaper32.exe" || name == "lively.exe" {
+                found = true;
+                break;
+            }
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = windows::Win32::Foundation::CloseHandle(snap);
+        found
+    }
+    #[cfg(not(windows))]
+    false
+}
+
 fn is_ours(app: &AppHandle, path: &str) -> bool {
     Path::new(path).starts_with(wall_dir(app))
 }
@@ -446,6 +477,9 @@ fn apply_ours(app: &AppHandle, path: &Path) {
         return;
     }
     if !is_ours(app, &cur) {
+        // Copie de secours de ton fond (Windows peut réécrire son fichier « TranscodedWallpaper »).
+        let backup = backup_dir(app).join("fond-d-origine");
+        let _ = std::fs::copy(&cur, &backup);
         let before = format!("{cur}|{}", wallpaper_style());
         crate::config::update(app, |c| c.wallpaper_before = before);
     }
@@ -471,6 +505,17 @@ fn restore_mine(app: &AppHandle) {
     }
     let before = crate::config::get(app).wallpaper_before;
     let (path, style) = before.rsplit_once('|').unwrap_or((before.as_str(), "10"));
+    // Fichier d'origine disparu ou réécrit : on remet la copie de secours, à son nom d'origine.
+    let backup = backup_dir(app).join("fond-d-origine");
+    let same = |a: &str, b: &Path| std::fs::metadata(a).ok().map(|m| m.len()) == std::fs::metadata(b).ok().map(|m| m.len());
+    // Seulement si le fichier a disparu, ou si c'est la copie interne de Windows : jamais une de tes photos.
+    let windows_copy = path.to_lowercase().ends_with("transcodedwallpaper");
+    if backup.exists() && (!Path::new(path).exists() || windows_copy && !same(path, &backup)) {
+        if std::fs::copy(&backup, path).is_err() {
+            let _ = set_wallpaper(&backup.to_string_lossy(), style);
+            return;
+        }
+    }
     if set_wallpaper(path, style) {
         crate::config::log("apparence : fond d'écran d'origine remis");
     }
@@ -665,6 +710,7 @@ pub fn info(app: &AppHandle) -> Value {
     json!({
         "wallpaper": cfg.wallpaper,
         "themeWallpaper": cfg.theme_wallpaper,
+        "liveWallpaper": live_wallpaper_running(),
         "autoTheme": cfg.auto_theme,
         "dayTheme": cfg.day_theme,
         "nightTheme": cfg.night_theme,
