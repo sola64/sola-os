@@ -330,6 +330,10 @@ function layout() {
   const winH = window.innerHeight;
   barRect = { x: (winW - w) / 2, y: winH - opts.bottomMargin - h, w, h };
   document.documentElement.style.setProperty("--radius", `${r}px`);
+  // Masqué : décalage recalculé avec la VRAIE hauteur de la barre. Calculé une seule fois au masquage,
+  // il valait 18 px quand la barre n'était pas encore mesurée (au démarrage) : Dock resté à moitié visible.
+  const off = `${hidden ? h + opts.bottomMargin + 12 : 0}px`;
+  if (document.documentElement.style.getPropertyValue("--hide") !== off) document.documentElement.style.setProperty("--hide", off);
   glass.sync(w, h, r);
 
   // Zone qui capte la souris : la barre ; au survol, aussi l'espace des icônes grossies ;

@@ -447,7 +447,7 @@ pub(crate) fn fullscreen_on(win: &WebviewWindow) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetDesktopWindow, GetShellWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowRect,
         GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_EXSTYLE, GW_HWNDNEXT, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
 
     let Ok(Some(mon)) = win.current_monitor() else {
@@ -498,8 +498,16 @@ pub(crate) fn fullscreen_on(win: &WebviewWindow) -> bool {
                     let mut info: MONITORINFO = std::mem::zeroed();
                     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
                     if GetMonitorInfoW(hmon, &mut info) != 0 && info.rcMonitor.left == mx && info.rcMonitor.top == my {
-                        // Première vraie fenêtre de cet écran : plein écran si elle le couvre (pas agrandie).
-                        return IsZoomed(h) == 0 && r.left <= mx && r.top <= my && r.right >= mr && r.bottom >= mb;
+                        let covers = IsZoomed(h) == 0 && r.left <= mx && r.top <= my && r.right >= mr && r.bottom >= mb;
+                        if covers {
+                            return true;
+                        }
+                        // Petite fenêtre « toujours au premier plan » (vidéo en incrustation, bulle…) : on
+                        // regarde en dessous. Une fenêtre normale qui ne couvre pas l'écran : pas de plein écran.
+                        let topmost = GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
+                        if !topmost {
+                            return false;
+                        }
                     }
                 }
             }

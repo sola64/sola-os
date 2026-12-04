@@ -1160,3 +1160,15 @@ svg .f {
 .nc-card.can-open:active {
   transform: scale(0.985);
 }
+
+/* Lisibilité : une page ne peut pas flouter les fenêtres des autres applis derrière elle (le Mac, si).
+   Menus, Centre de contrôle et notifications presque opaques : le texte de derrière ne transparaît plus. */
+.menu,
+.cc {
+  background: rgb(from var(--sola-surface) r g b / 0.99);
+}
+.nc-card,
+.nc-empty,
+.nc-widgets .tile:not(.nc-wx) {
+  background: rgb(from var(--sola-surface) r g b / 0.96);
+}

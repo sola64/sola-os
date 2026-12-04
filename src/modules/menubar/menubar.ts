@@ -288,11 +288,14 @@ function netItems(d: NetDetails | null): Item[] {
   ];
 }
 
+let netLoop = 0;
 $("net").addEventListener("click", async (e) => {
   await openMenu("net", e.currentTarget as HTMLElement, netItems(null));
-  while (openKind === "net") {
+  // Une seule boucle de mesure à la fois (menu refermé puis rouvert vite : l'ancienne s'arrête).
+  const mine = ++netLoop;
+  while (openKind === "net" && netLoop === mine) {
     const d = await invoke<NetDetails>("net_details").catch(() => null);
-    if (openKind !== "net") break;
+    if (openKind !== "net" || netLoop !== mine) break;
     fillMenu(menu, netItems(d), 0);
     sendRects();
   }

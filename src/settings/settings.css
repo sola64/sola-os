@@ -1669,3 +1669,8 @@ h2,
 }
 .module-icon[data-id="screensaver"] { --tile: linear-gradient(160deg, #ff9f0a, #ff6b2c); }
 .module-icon[data-id="lights"] { --tile: linear-gradient(160deg, #ff7a6e, #ff453a); }
+
+/* Espace entre les réglages d'apparence et la grille des thèmes. */
+#accent-row {
+  margin-bottom: 18px;
+}

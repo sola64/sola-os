@@ -20,14 +20,20 @@ const CALL_APPS: [(&str, &str); 8] = [
 /// Appel en cours : (appli, début en ms).
 static CURRENT: Mutex<Option<(String, f64)>> = Mutex::new(None);
 
+/// « Discord », « Ms-teams », « Zoom Workplace »… → l'appli d'appel reconnue.
+fn call_app(name: &str) -> Option<&'static (&'static str, &'static str)> {
+    let n = name.to_lowercase();
+    CALL_APPS.iter().find(|(a, _)| n.contains(&a.to_lowercase()))
+}
+
 pub fn is_call_app(name: &str) -> bool {
-    CALL_APPS.iter().any(|(n, _)| name.eq_ignore_ascii_case(n))
+    call_app(name).is_some()
 }
 
 /// Appelé à chaque relevé du micro (toutes les 2 s) avec les applis qui l'utilisent.
 pub fn update(mic_users: &[String]) {
     let app = crate::modules::screens::app();
-    let caller = mic_users.iter().find_map(|u| CALL_APPS.iter().find(|(n, _)| u.eq_ignore_ascii_case(n)));
+    let caller = mic_users.iter().find_map(|u| call_app(u));
     let mut cur = CURRENT.lock().unwrap();
     match (caller, cur.as_ref()) {
         (Some((name, exe)), None) => {
