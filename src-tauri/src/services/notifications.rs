@@ -15,6 +15,7 @@ use tauri::AppHandle;
 pub const CENTER_EVENT: &str = "sola://notif-center";
 
 #[derive(Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct CenterItem {
     pub id: u32,
     pub app: String,
@@ -23,6 +24,8 @@ pub struct CenterItem {
     /// Date de la notification (ms depuis 1970).
     pub at: i64,
     pub image: Option<String>,
+    /// Id de l'appli (pour l'ouvrir d'un clic) ; vide si inconnu.
+    pub app_id: String,
 }
 
 static CENTER: Mutex<Vec<CenterItem>> = Mutex::new(Vec::new());
@@ -116,6 +119,7 @@ fn run() {
             // 100 ns depuis 1601 → ms depuis 1970
             let at = n.CreationTime().map(|t| (t.UniversalTime - 116_444_736_000_000_000) / 10_000).unwrap_or(0);
             center.push(CenterItem {
+                app_id: app_id.clone(),
                 id,
                 app: app_name.clone(),
                 title: clip(lines.first().map(String::as_str).unwrap_or(&app_name), 90),

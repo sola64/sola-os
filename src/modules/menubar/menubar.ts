@@ -375,7 +375,7 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // ---------------------------------------------------------------- Centre de notifications
 
-interface CenterItem { id: number; app: string; title: string; body: string; at: number; image: string | null }
+interface CenterItem { id: number; app: string; title: string; body: string; at: number; image: string | null; appId?: string }
 let notifs: CenterItem[] = [];
 
 async function toggleNC() {
@@ -430,6 +430,15 @@ function renderNC() {
       for (const n of items.slice(0, 4)) {
         const card = document.createElement("div");
         card.className = "nc-card";
+        // Comme sur Mac : un clic sur la notification ouvre l'appli qui l'a envoyée.
+        if (n.appId) {
+          card.classList.add("can-open");
+          card.addEventListener("click", (e) => {
+            if ((e.target as Element).closest("button")) return;
+            closeAll();
+            void invoke("activity_open", { target: `app:${n.appId}` });
+          });
+        }
         const ic = document.createElement("span");
         ic.className = "nc-ico";
         if (n.image) ic.style.backgroundImage = `url("${n.image}")`;

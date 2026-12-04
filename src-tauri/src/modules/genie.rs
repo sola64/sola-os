@@ -35,10 +35,43 @@ fn label() -> String {
     super::window_label("genie")
 }
 
-/// Instantané de la fenêtre qui commence à se réduire (fil de l'écoute des fenêtres).
-/// `None` si l'effet est inutile : Dock désactivé, animations réduites, fenêtre minuscule…
+/// Instantané pris JUSTE AVANT une réduction : quand Windows annonce la réduction, la fenêtre a déjà
+/// quitté l'écran (position -32000), il n'y a plus rien à capturer. On le prend donc quand la souris
+/// arrive sur le bouton réduire, au clic sur le bouton jaune, ou au clic sur l'icône du Dock.
+static PENDING: std::sync::Mutex<Option<(isize, Shot, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// Prépare l'instantané de la fenêtre `hwnd` (au plus une fois toutes les 2 s par fenêtre).
 #[cfg(windows)]
-pub fn snapshot(hwnd: windows::Win32::Foundation::HWND) -> Option<Shot> {
+pub fn presnap(hwnd: isize) {
+    {
+        let p = PENDING.lock().unwrap();
+        if p.as_ref().is_some_and(|(h, _, at)| *h == hwnd && at.elapsed() < std::time::Duration::from_secs(2)) {
+            return;
+        }
+    }
+    if let Some(s) = snapshot(windows::Win32::Foundation::HWND(hwnd as _)) {
+        *PENDING.lock().unwrap() = Some((hwnd, s, std::time::Instant::now()));
+    }
+}
+#[cfg(not(windows))]
+pub fn presnap(_: isize) {}
+
+/// Instantané préparé pour cette fenêtre (s'il date de moins de 8 s).
+pub fn take(hwnd: isize) -> Option<Shot> {
+    let mut p = PENDING.lock().unwrap();
+    match p.take() {
+        Some((h, s, at)) if h == hwnd && at.elapsed() < std::time::Duration::from_secs(8) => Some(s),
+        other => {
+            *p = other;
+            None
+        }
+    }
+}
+
+/// Instantané d'une fenêtre encore affichée. `None` si l'effet est inutile : Dock désactivé,
+/// animations réduites, fenêtre minuscule ou déjà hors de l'écran…
+#[cfg(windows)]
+fn snapshot(hwnd: windows::Win32::Foundation::HWND) -> Option<Shot> {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
     let app = super::screens::app();

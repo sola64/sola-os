@@ -121,7 +121,7 @@ mod win {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetAncestor, GetCursorPos, GetWindowRect, GetWindowThreadProcessId, IsZoomed, SendMessageTimeoutW, SetForegroundWindow,
         SetWindowPos, ShowWindow, WindowFromPoint, GA_ROOT, HTMAXBUTTON, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOZORDER,
-        SW_MAXIMIZE, SW_RESTORE, WM_NCHITTEST,
+        HTMINBUTTON, SW_MAXIMIZE, SW_RESTORE, WM_NCHITTEST,
     };
 
     fn menu_rect() -> Option<(i32, i32, i32, i32)> {
@@ -172,6 +172,10 @@ mod win {
             let lp = LPARAM(((pt.y as u16 as isize) << 16) | (pt.x as u16 as isize));
             let mut res = 0usize;
             let ok = unsafe { SendMessageTimeoutW(root, WM_NCHITTEST, WPARAM(0), lp, SMTO_ABORTIFHUNG, 50, Some(&mut res)) };
+            // Souris sur le bouton réduire : instantané pour l'effet génie (la fenêtre est encore là).
+            if ok.0 != 0 && res as u32 == HTMINBUTTON {
+                crate::modules::genie::presnap(root.0 as isize);
+            }
             if ok.0 != 0 && res as u32 == HTMAXBUTTON {
                 dwell += 1;
                 // ~0,5 s sur le bouton : on ouvre le menu juste dessous.

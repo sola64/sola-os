@@ -1153,3 +1153,10 @@ svg .f {
   object-fit: contain;
   filter: saturate(0.85);
 }
+
+.nc-card.can-open {
+  cursor: default;
+}
+.nc-card.can-open:active {
+  transform: scale(0.985);
+}

@@ -98,6 +98,9 @@ pub fn action(kind: &str) {
             return;
         }
         let h = HWND(t as _);
+        if kind == "min" {
+            crate::modules::genie::presnap(t);
+        }
         let cmd = match kind {
             "close" => SC_CLOSE,
             "min" => SC_MINIMIZE,
@@ -201,6 +204,24 @@ mod hook {
         };
         let first = TARGET.swap(fg.0 as isize, Ordering::SeqCst) != fg.0 as isize;
         let bg = caption_color(&r);
+        if first {
+            // La barre de titre prend sa couleur « active » un peu après le changement de fenêtre :
+            // on reprend la couleur deux fois, quand elle est stable.
+            let target = fg.0 as isize;
+            std::thread::spawn(move || {
+                for ms in [180, 600] {
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                    if TARGET.load(Ordering::SeqCst) != target || MOVING.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let h = HWND(target as _);
+                    if let Some(r) = buttons(h) {
+                        let maximized = unsafe { IsZoomed(h).as_bool() };
+                        let _ = crate::modules::screens::app().emit_to(label().as_str(), SHOW_EVENT, Show { bg: caption_color(&r), maximized });
+                    }
+                }
+            });
+        }
         let maximized = unsafe { IsZoomed(fg).as_bool() };
         let app = crate::modules::screens::app();
         let _ = app.emit_to(label().as_str(), SHOW_EVENT, Show { bg, maximized });

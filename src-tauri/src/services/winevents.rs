@@ -38,8 +38,8 @@ mod win {
         let Some(exe) = crate::services::windows::exe_of_pid(pid) else { return };
         let app = crate::modules::screens::app();
         let minimized = event == EVENT_SYSTEM_MINIMIZESTART;
-        // Instantané tout de suite : la fenêtre est encore affichée au début de la réduction.
-        let shot = if minimized { crate::modules::genie::snapshot(hwnd) } else { None };
+        // Instantané préparé juste avant (survol du bouton réduire, bouton jaune, Dock) : voir genie.rs.
+        let shot = if minimized { crate::modules::genie::take(hwnd.0 as isize) } else { None };
         crate::modules::screens::emit_to_module(
             app,
             &crate::modules::window_label("dock"),

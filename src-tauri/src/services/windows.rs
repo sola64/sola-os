@@ -230,6 +230,7 @@ pub fn toggle(hwnd: &str) {
     #[cfg(windows)]
     if let Some(h) = parse_hwnd(hwnd) {
         if win::is_foreground(h) && !win::is_minimized(h) {
+            crate::modules::genie::presnap(h);
             win::minimize(h);
         } else {
             win::activate(h);

@@ -950,13 +950,29 @@ island.addEventListener("click", (e) => {
     queue.end(cur.id);
     return;
   }
-  // Une alerte se ferme d'un clic ; sinon le clic épingle / désépingle la vue agrandie.
+  // Une alerte se ferme d'un clic.
   if (cur?.kind === "alert" && !isOpen()) {
     queue.end(cur.id);
     return;
   }
-  pinned = !pinned;
+  // Comme la Dynamic Island : un clic sur l'Island fermée l'ouvre et la garde ouverte. Les clics
+  // DANS l'Island ouverte (onglets, pochette, fond, historique…) ne changent plus rien : avant, ils
+  // l'épinglaient sans le vouloir et elle restait bloquée ouverte. Elle se referme d'un clic ailleurs.
+  if (!isOpen()) {
+    pinned = true;
+    update();
+  }
+});
+
+/** Referme une Island épinglée (clic ailleurs, Échap). */
+function unpin() {
+  if (!pinned) return;
+  pinned = false;
   update();
+}
+window.addEventListener("blur", unpin);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") unpin();
 });
 
 // Molette au-dessus de l'Island = volume.
