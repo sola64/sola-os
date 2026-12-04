@@ -660,7 +660,8 @@ pub async fn theme_delete(id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn theme_preview(app: AppHandle, theme: Value) {
+pub async fn theme_preview(theme: Value) {
+    let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     themes::preview(&app, &theme);
 }
 
@@ -685,7 +686,8 @@ pub fn menubar_active(app: AppHandle) -> crate::modules::menubar::ActiveApp {
 }
 
 #[tauri::command]
-pub fn menubar_app_action(app: AppHandle, action: String) -> Result<(), String> {
+pub async fn menubar_app_action(action: String) -> Result<(), String> {
+    let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     crate::modules::menubar::app_action(&app, &action)
 }
 
@@ -1020,14 +1022,14 @@ pub async fn launchpad_toggle() {
 }
 
 #[tauri::command]
-pub async fn launchpad_hide() {
+pub fn launchpad_hide() {
     crate::modules::launchpad::hide(crate::modules::screens::app());
 }
 
 // ---------- Rangement des fenêtres ----------
 
 #[tauri::command]
-pub fn snap_apply(action: String) {
+pub async fn snap_apply(action: String) {
     crate::modules::snap::apply(&action);
 }
 
@@ -1035,12 +1037,14 @@ pub fn snap_apply(action: String) {
 
 /// Rectangle choisi (pixels réels de l'écran figé).
 #[tauri::command]
-pub async fn shot_finish(app: AppHandle, x: u32, y: u32, w: u32, h: u32) {
+pub fn shot_finish(x: u32, y: u32, w: u32, h: u32) {
+    let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     crate::services::screenshot::finish(&app, x, y, w, h);
 }
 
 #[tauri::command]
-pub async fn shot_cancel(app: AppHandle) {
+pub fn shot_cancel() {
+    let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     crate::services::screenshot::cancel(&app);
 }
 
@@ -1051,7 +1055,8 @@ pub async fn shot_open(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn shot_hide_thumb(app: AppHandle) {
+pub fn shot_hide_thumb() {
+    let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     crate::services::screenshot::hide_thumb(&app);
 }
 
@@ -1078,13 +1083,15 @@ pub fn mission_slots(app: AppHandle, slots: Vec<crate::modules::previews::Slot>)
 }
 
 #[tauri::command]
-pub async fn mission_hide(app: AppHandle) {
+pub fn mission_hide() {
+    let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     crate::modules::mission::hide(&app);
 }
 
 /// Fenêtre choisie : on ferme Mission Control et on la passe au premier plan.
 #[tauri::command]
-pub async fn mission_activate(app: AppHandle, hwnd: String) {
+pub fn mission_activate(hwnd: String) {
+    let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     crate::modules::mission::hide(&app);
     crate::services::windows::activate(&hwnd);
 }
