@@ -41,6 +41,8 @@ pub struct Config {
     pub focus: String,
     /// Applis dont les notifications passent quand même, par mode (« work », « game »).
     pub focus_allow: BTreeMap<String, Vec<String>>,
+    /// Mode jeu automatique : Sola OS se fait discret pendant un jeu ou une vidéo en plein écran.
+    pub game_mode: bool,
     pub modules: BTreeMap<String, ModuleConfig>,
 }
 
@@ -52,6 +54,7 @@ impl Default for Config {
                 ("work".to_string(), ["Teams", "Outlook", "Slack", "Zoom", "Courrier", "Calendrier"].map(String::from).to_vec()),
                 ("game".to_string(), vec!["Discord".to_string()]),
             ]),
+            game_mode: true,
             modules: BTreeMap::new() }
     }
 }

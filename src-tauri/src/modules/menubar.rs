@@ -72,6 +72,7 @@ fn monitor_of(app: &AppHandle, label: &str) -> Option<tauri::Monitor> {
 }
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
+    crate::services::systray::sync(app);
     crate::services::status::set_wanted(true);
     let mons = super::screens::monitors(app);
     let count = if opt(app)["allScreens"].as_bool().unwrap_or(true) { mons.len().max(1) } else { 1 };
@@ -159,6 +160,7 @@ fn forget(app: &AppHandle, label: &str) {
 }
 
 pub fn close(app: &AppHandle, _id: &str) {
+    crate::services::systray::sync(app);
     crate::services::status::set_wanted(false);
     for win in super::screens::windows(app, &base()) {
         release_reserve(app, &win);
@@ -176,6 +178,7 @@ pub fn cleanup(app: &AppHandle) {
 
 pub fn on_options(app: &AppHandle) {
     let _ = open(app);
+    crate::services::systray::sync(app);
     for win in super::screens::windows(app, &base()) {
         if let Some(mon) = monitor_of(app, win.label()) {
             place(app, &win, &mon);
@@ -320,6 +323,9 @@ fn track_foreground(app: &AppHandle) {
         if *cur != next {
             *cur = next.clone();
             drop(cur);
+            // Les widgets du bureau s'effacent quand on travaille dans une appli (comme macOS Sonoma).
+            let desk = next.exe.is_empty();
+            super::screens::emit_to_module(app, &super::window_label("widgets"), "widgets://desktop", desk);
             super::screens::emit_to_module(app, &base(), ACTIVE_EVENT, next);
         }
     }

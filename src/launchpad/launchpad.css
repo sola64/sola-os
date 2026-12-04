@@ -204,3 +204,22 @@ body {
 .app {
   touch-action: none;
 }
+
+/* Comme sur Mac : le fond d'écran se floute et s'assombrit progressivement à l'ouverture. */
+.bg {
+  filter: blur(0) saturate(1) brightness(1);
+  transform: scale(1);
+  transition:
+    opacity calc(200ms / var(--sola-speed)) var(--sola-ease-out),
+    filter calc(420ms / var(--sola-speed)) var(--sola-ease-out),
+    transform calc(420ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.open .bg {
+  filter: blur(40px) saturate(1.4) brightness(0.6);
+  transform: scale(1.04);
+}
+.nowp .bg,
+.open.nowp .bg {
+  filter: none;
+  transform: none;
+}

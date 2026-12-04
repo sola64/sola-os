@@ -95,6 +95,17 @@ pub fn toggle(app: &AppHandle) {
         let _ = win.hide();
         return;
     }
+    // Raccourci avec Alt (Alt+Espace) : Windows ne voit que « Alt appuyé puis relâché seul » (Espace est
+    // pris par le raccourci) et active la barre de menus de la fenêtre au premier plan, ce qui retire
+    // aussitôt le focus au Launcher (il se refermait). Une touche neutre « utilise » Alt, comme pour Alt+Tab.
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetAsyncKeyState, KEYEVENTF_KEYUP, VK_MENU};
+        if GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000 != 0 {
+            keybd_event(0xE8, 0, Default::default(), 0);
+            keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
     // Sur l'écran où se trouve la souris, centré, au premier tiers de la hauteur (comme Spotlight).
     if let Ok(cursor) = win.cursor_position() {
         let mons = super::screens::monitors(app);

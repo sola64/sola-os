@@ -969,7 +969,8 @@ pub fn accent_get() -> String {
 #[tauri::command]
 pub fn accent_set(source: String) {
     let app = crate::modules::screens::app();
-    let source = if source == "theme" { "theme" } else { "windows" };
+    const OK: [&str; 10] = ["windows", "theme", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"];
+    let source = if OK.contains(&source.as_str()) { source.as_str() } else { "windows" };
     crate::config::update(app, |c| c.accent = source.to_string());
     crate::themes::broadcast(app);
 }
@@ -1247,6 +1248,17 @@ pub async fn tray_open(path: String) {
 }
 
 #[tauri::command]
+pub async fn systray_list() -> Vec<crate::services::systray::TrayIcon> {
+    tauri::async_runtime::spawn_blocking(crate::services::systray::list).await.unwrap_or_default()
+}
+
+/// Clic sur une icône de la zone de notification : « left », « double » ou « right » (menu de l'appli).
+#[tauri::command]
+pub async fn systray_click(id: String, button: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::systray::click(&id, &button)).await;
+}
+
+#[tauri::command]
 pub async fn tray_quit(path: String) {
     let _ = tauri::async_runtime::spawn_blocking(move || crate::services::trayapps::quit(&path)).await;
 }
@@ -1274,4 +1286,27 @@ pub fn shot_thumb_pending() -> Option<crate::services::screenshot::Thumb> {
 #[tauri::command]
 pub fn lights_state() -> Option<crate::modules::lights::Show> {
     crate::modules::lights::last()
+}
+
+// ---------- Auto-réparation et mode jeu ----------
+
+/// Signe de vie d'une page (toutes les 4 s) : voir services::watchdog.
+#[tauri::command]
+pub fn page_alive(window: tauri::Window) {
+    crate::services::watchdog::alive(window.label());
+}
+
+#[tauri::command]
+pub fn game_mode_get() -> bool {
+    crate::config::get(crate::modules::screens::app()).game_mode
+}
+
+#[tauri::command]
+pub fn game_mode_set(on: bool) {
+    crate::config::update(crate::modules::screens::app(), |c| c.game_mode = on);
+}
+
+#[tauri::command]
+pub fn game_active() -> bool {
+    crate::services::watchdog::game()
 }

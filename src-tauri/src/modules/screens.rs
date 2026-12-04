@@ -106,7 +106,9 @@ pub fn heartbeat(_app: &AppHandle, every: Duration, tick: fn(&AppHandle, u32)) {
         let busy = Arc::new(AtomicBool::new(false));
         let mut n: u32 = 0;
         loop {
-            std::thread::sleep(every);
+            // Mode jeu : beaucoup moins de réveils (le plein écran reste détecté en moins d'une demi-seconde).
+            let pause = if crate::services::watchdog::game() { every.max(Duration::from_millis(300)) } else { every };
+            std::thread::sleep(pause);
             if busy.swap(true, Ordering::AcqRel) {
                 continue; // le précédent n'est pas encore passé
             }

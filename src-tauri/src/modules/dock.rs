@@ -379,14 +379,15 @@ mod shell {
         ABS_AUTOHIDE, APPBARDATA,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowExW, FindWindowW, GetWindowRect, IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNA,
+        FindWindowExW, GetWindowRect, IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNA,
     };
 
     pub fn trays() -> Vec<HWND> {
         let mut v = Vec::new();
         unsafe {
-            if let Ok(main) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) {
-                v.push(main);
+            // La vraie barre des tâches (Sola OS a aussi une fenêtre de ce nom pour les icônes cachées).
+            if let Some(main) = crate::services::systray::real_tray() {
+                v.push(HWND(main as _));
             }
             let mut after: Option<HWND> = None;
             while let Ok(h) = FindWindowExW(None, after, w!("Shell_SecondaryTrayWnd"), PCWSTR::null()) {

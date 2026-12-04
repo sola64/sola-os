@@ -67,6 +67,16 @@ pub fn handle_shortcut(app: &AppHandle, shortcut: &tauri_plugin_global_shortcut:
     use std::str::FromStr;
     use tauri_plugin_global_shortcut::Shortcut;
     let is = |k: &str| Shortcut::from_str(k).is_ok_and(|s| &s == shortcut);
+    if is(ZONE_KEY) || is(FULL_KEY) {
+        // Alt+Maj+4 / Alt+Maj+3 : la touche du chiffre est prise par le raccourci, Windows ne voit que
+        // « Alt relâché seul » et active la barre de menus de l'appli de devant. Une touche neutre l'évite.
+        #[cfg(windows)]
+        unsafe {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP};
+            keybd_event(0xE8, 0, Default::default(), 0);
+            keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
     if is(ZONE_KEY) {
         zone(app);
         true

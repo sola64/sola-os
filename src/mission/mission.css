@@ -85,3 +85,22 @@ body {
 [hidden] {
   display: none !important;
 }
+
+/* Comme sur Mac : le fond d'écran se floute et s'assombrit progressivement à l'ouverture. */
+.bg {
+  filter: blur(0) brightness(1) saturate(1);
+  transform: scale(1);
+  transition:
+    opacity calc(200ms / var(--sola-speed)) var(--sola-ease-out),
+    filter calc(380ms / var(--sola-speed)) var(--sola-ease-out),
+    transform calc(380ms / var(--sola-speed)) var(--sola-ease-out);
+}
+.open .bg {
+  filter: blur(34px) brightness(0.55) saturate(1.3);
+  transform: scale(1.03);
+}
+.nowp .bg,
+.open.nowp .bg {
+  filter: none;
+  transform: none;
+}

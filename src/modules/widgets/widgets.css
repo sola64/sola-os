@@ -700,3 +700,15 @@ body {
 .days .day > span.muted:last-child {
   display: none;
 }
+
+/* Comme macOS Sonoma : quand on travaille dans une appli, les widgets du bureau se fondent dans le
+   fond d'écran ; ils reprennent leurs couleurs dès qu'on revient sur le bureau (ou au survol). */
+.w {
+  transition:
+    filter calc(500ms / var(--sola-speed)) ease,
+    opacity calc(500ms / var(--sola-speed)) ease;
+}
+html:not(.desk) .w:not(:hover) {
+  filter: saturate(0.15) brightness(0.92);
+  opacity: 0.78;
+}

@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 // Moteur de thèmes : traduit le JSON du thème en variables CSS, à chaud.
 import { api, EVENTS, on, type Theme } from "./api";
 
@@ -55,7 +56,13 @@ export function applyTheme(t: Theme, animate = true) {
   s.setProperty("--sola-r-island", `${t.radius.island}px`);
 
   s.setProperty("--sola-blur", `${t.blur.amount}px`);
-  s.setProperty("--sola-font", t.font.family);
+  // Comme SF Pro Text / Display sur Mac : la police de Windows existe en coupe « Text » (lisible en
+  // petit) et « Display » (grands titres). La police par défaut passe en Text, les grands textes
+  // gardent Display. Un thème avec sa propre police n'est pas touché.
+  const display = t.font.family;
+  const text = display.includes("Segoe UI Variable Display") ? display.replace("Segoe UI Variable Display", "Segoe UI Variable Text") : display;
+  s.setProperty("--sola-font", text);
+  s.setProperty("--sola-font-display", display);
   s.setProperty("--sola-mono", t.font.mono);
   s.setProperty("--sola-weight", String(t.font.weight));
   s.setProperty("--sola-size", `${t.font.size}px`);
@@ -80,6 +87,14 @@ export function applyTheme(t: Theme, animate = true) {
 
 /** Charge le thème actif puis écoute les changements (réglages, tray, fichier modifié). */
 export async function initTheme() {
+  // Signe de vie pour l'auto-réparation (une page figée est rechargée par Sola OS).
+  const alive = () => void invoke("page_alive").catch(() => {});
+  alive();
+  window.setInterval(alive, 4000);
+  // Mode jeu : animations en pause pendant un jeu ou une vidéo en plein écran.
+  const game = (on: boolean) => document.documentElement.classList.toggle("game-paused", on);
+  void invoke<boolean>("game_active").then(game).catch(() => {});
+  void on<boolean>("sola://game", game);
   applyTheme(await api.theme(), false);
   await on<Theme>(EVENTS.theme, (t) => applyTheme(t));
 }

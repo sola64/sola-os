@@ -170,10 +170,17 @@ fn mouse_down() -> bool {
 pub(crate) fn fullscreen_app() -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsZoomed};
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() {
+            return false;
+        }
+        // Nos fenêtres plein écran (Launchpad, Mission Control, économiseur) ne comptent pas ; une
+        // fenêtre simplement agrandie non plus (elle couvre tout l'écran quand la barre ne réserve pas sa place).
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        if pid == std::process::id() || IsZoomed(fg).as_bool() {
             return false;
         }
         let mut buf = [0u16; 64];

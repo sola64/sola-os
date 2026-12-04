@@ -10,6 +10,8 @@ pub mod attention;
 pub mod audio;
 pub mod calendar;
 pub mod cc;
+pub mod watchdog;
+pub mod systray;
 pub mod trayapps;
 pub mod live;
 pub mod calls;
@@ -72,5 +74,6 @@ pub fn init(app: &AppHandle) {
     updates::start();
     resume::start();
     live::start(app);
+    watchdog::start();
     screenshot::start(app);
 }

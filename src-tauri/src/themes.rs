@@ -99,6 +99,23 @@ pub fn load(app: &AppHandle, id: &str) -> Value {
 pub fn active(app: &AppHandle) -> Value {
     let cfg = config::get(app);
     let mut theme = load(app, &cfg.theme);
+    // Couleurs d'accent du Mac (variantes sombres d'Apple) : choisies dans Réglages › Apparence.
+    const MAC: [(&str, (u8, u8, u8)); 8] = [
+        ("blue", (10, 132, 255)),
+        ("purple", (191, 90, 242)),
+        ("pink", (255, 55, 95)),
+        ("red", (255, 69, 58)),
+        ("orange", (255, 159, 10)),
+        ("yellow", (255, 214, 10)),
+        ("green", (50, 215, 75)),
+        ("graphite", (142, 142, 147)),
+    ];
+    if let Some((_, (r, g, b))) = MAC.iter().find(|(n, _)| *n == cfg.accent) {
+        let (r, g, b) = (*r, *g, *b);
+        theme["colors"]["accent"] = Value::String(format!("#{r:02x}{g:02x}{b:02x}"));
+        let l = |c: u8| c as u16 + (255 - c as u16) * 2 / 5;
+        theme["colors"]["accent2"] = Value::String(format!("#{:02x}{:02x}{:02x}", l(r), l(g), l(b)));
+    }
     if cfg.accent == "windows" {
         if let Some((r, g, b)) = windows_accent() {
             theme["colors"]["accent"] = Value::String(format!("#{r:02x}{g:02x}{b:02x}"));

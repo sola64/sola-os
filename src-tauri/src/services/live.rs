@@ -68,7 +68,7 @@ pub fn start(app: &AppHandle) {
         loop {
             std::thread::sleep(Duration::from_millis(1500));
             let app = crate::modules::screens::app();
-            if !crate::config::get(app).modules.get("island").is_some_and(|m| m.enabled) {
+            if !crate::config::get(app).modules.get("island").is_some_and(|m| m.enabled) || crate::services::watchdog::game() {
                 continue;
             }
 

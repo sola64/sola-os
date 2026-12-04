@@ -205,13 +205,39 @@ function setupSearch(go: (page: string) => void) {
 async function renderAccent() {
   const box = $("accent-row");
   const src = await invoke<string>("accent_get").catch(() => "windows");
+  // Comme les Réglages du Mac : une rangée de pastilles de couleur.
+  const SWATCHES: [string, string, string][] = [
+    ["windows", "Windows", "conic-gradient(#ff453a, #ff9f0a, #ffd60a, #32d74b, #0a84ff, #bf5af2, #ff453a)"],
+    ["blue", "Bleu", "#0a84ff"],
+    ["purple", "Violet", "#bf5af2"],
+    ["pink", "Rose", "#ff375f"],
+    ["red", "Rouge", "#ff453a"],
+    ["orange", "Orange", "#ff9f0a"],
+    ["yellow", "Jaune", "#ffd60a"],
+    ["green", "Vert", "#32d74b"],
+    ["graphite", "Graphite", "#8e8e93"],
+    ["theme", "Thème", "linear-gradient(135deg, var(--sola-accent), var(--sola-accent-2))"],
+  ];
+  const label = h("span", { class: "swatch-name" }, SWATCHES.find(([v]) => v === src)?.[1] ?? "");
+  const swatches = h("div", { class: "swatches" },
+    ...SWATCHES.map(([v, name, bg]) => {
+      const b = h("button", { class: `swatch${v === src ? " on" : ""}`, title: name, "aria-label": name }) as HTMLButtonElement;
+      b.style.background = bg;
+      b.addEventListener("click", () => {
+        swatches.querySelectorAll(".swatch").forEach((e) => e.classList.toggle("on", e === b));
+        label.textContent = name;
+        void invoke("accent_set", { source: v });
+      });
+      return b;
+    }),
+  );
   box.replaceChildren(
     h("div", { class: "row" },
       h("div", { class: "row-text" },
-        h("div", { class: "row-title" }, "Couleur d'accent de Windows"),
-        h("div", { class: "row-sub" }, "Comme sur Mac : boutons, interrupteurs et sélections prennent la couleur choisie dans Windows. Désactivé, c'est celle du thème."),
+        h("div", { class: "row-title" }, "Couleur d'accent"),
+        h("div", { class: "row-sub" }, "Boutons, interrupteurs, sélections et pastilles partout dans Sola OS. « Windows » suit la couleur choisie dans Windows."),
       ),
-      switchEl(src !== "theme", (v) => void invoke("accent_set", { source: v ? "windows" : "theme" })),
+      h("div", { class: "swatch-col" }, swatches, label),
     ),
     await motionRow(),
     await iconsRow(),
@@ -712,7 +738,7 @@ function renderMenubar() {
     row("Afficher les secondes", "", switchEl(o.showSeconds, (v) => set({ showSeconds: v }))),
     row("Pourcentage de batterie", "Sur les PC portables.", switchEl(o.showBatteryPercent, (v) => set({ showBatteryPercent: v }))),
     row("Météo", "La température et le temps qu'il fait, à côté de l'heure.", switchEl(o.showWeather !== false, (v) => set({ showWeather: v }))),
-    row("Applis en arrière-plan", "Discord, Steam… (celles qui ont une icône près de l'horloge de Windows). Clic : ouvrir.", switchEl(o.showTrayApps !== false, (v) => set({ showTrayApps: v }))),
+    row("Applis en arrière-plan", "Discord, Steam… (les icônes près de l'horloge de Windows), avec la flèche des icônes cachées. Clic : ouvrir · clic droit : menu de l'appli.", switchEl(o.showTrayApps !== false, (v) => set({ showTrayApps: v }))),
     row("Prochain rendez-vous", "Ex. « Réunion · Dans 15 min », quand il commence dans moins de 2 h.", switchEl(o.showNextEvent !== false, (v) => set({ showNextEvent: v }))),
   );
 }
@@ -776,7 +802,14 @@ function renderSaver() {
   box.replaceChildren(
     row("Économiseur d'écran", "L'heure en grand sur ton fond d'écran flouté. Jamais pendant un jeu ou une vidéo.", switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div")))),
     row("Démarrer après", "Sans toucher à la souris ni au clavier.", h("div", { class: "row-end" }, delay, h("button", { class: "btn", onclick: () => void invoke("screensaver_preview") }, "Aperçu"))),
+    h("div", { class: "row", id: "game-row" }),
   );
+  void invoke<boolean>("game_mode_get").then((on) => {
+    $("game-row").replaceChildren(
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Mode jeu automatique"), h("div", { class: "row-sub" }, "Pendant un jeu ou une vidéo en plein écran, Sola OS se met en pause : aucun impact sur les FPS.")),
+      switchEl(on, (v) => void invoke("game_mode_set", { on: v })),
+    );
+  });
 }
 
 // ---------- Modes Concentration ----------

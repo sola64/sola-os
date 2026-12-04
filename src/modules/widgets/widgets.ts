@@ -493,6 +493,9 @@ $("dim").addEventListener("click", () => setEditing(false));
 // ---------------------------------------------------------------- démarrage
 
 async function main() {
+  // Comme macOS Sonoma : widgets discrets quand une appli est au premier plan, en couleur sur le bureau.
+  document.documentElement.classList.add("desk");
+  await on<boolean>("widgets://desktop", (d) => document.documentElement.classList.toggle("desk", d));
   await initTheme();
   const o = await api.moduleOptions<{ layout: W[] }>("widgets");
   layout = (o.layout ?? []).map((w) => ({ ...w }));

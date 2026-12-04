@@ -103,9 +103,23 @@ function hidePanels() {
   if (detail) closeDetail();
   nc.hidden = true;
   openKind = null;
+  openAnchor = null;
   document.querySelectorAll(".item.open").forEach((e) => e.classList.remove("open"));
   sendRects();
 }
+
+// Comme sur Mac : dès qu'un menu ou un panneau est ouvert, survoler un autre élément de la barre
+// l'ouvre à sa place (sans recliquer). Les éléments qui ouvrent le même panneau (météo et heure →
+// Centre de notifications ; son et musique → Centre de contrôle) ne le referment pas.
+let openAnchor: HTMLElement | null = null;
+const PANEL_OF: Record<string, string> = { clock: "nc", wx: "nc", ev: "nc", "cc-btn": "cc", vol: "cc", music: "cc", "focus-ind": "cc" };
+document.getElementById("bar")!.addEventListener("mouseover", (e) => {
+  const it = (e.target as Element).closest<HTMLElement>(".item");
+  if (!it || !openKind || it === openAnchor || it.hidden || it.classList.contains("upd")) return;
+  if (it.classList.contains("am") && openKind.startsWith("am-")) return; // déjà géré entre menus d'appli
+  if (PANEL_OF[it.id] && PANEL_OF[it.id] === openKind) return;
+  it.click();
+});
 
 // ---------------------------------------------------------------- menus
 
@@ -122,6 +136,7 @@ document.body.append(sub);
 
 /** Remplit un menu ; une colonne de coches à gauche s'il y en a au moins une. */
 function fillMenu(box: HTMLElement, items: Item[], level: number) {
+  box.classList.remove("tray-grid");
   const hasCk = items.some((it) => typeof it === "object" && "label" in it && it.checked !== undefined);
   box.classList.toggle("has-ck", hasCk);
   box.replaceChildren(
@@ -215,6 +230,7 @@ async function openMenu(kind: string, anchor: HTMLElement, items: Item[]) {
   hidePanels();
   await setWinHeight(OPEN_H);
   openKind = kind;
+  openAnchor = anchor;
   anchor.classList.add("open");
   fillMenu(menu, items, 0);
   menu.hidden = false;
@@ -387,6 +403,7 @@ async function toggleNC() {
   // Panneau sur toute la hauteur de l'écran, collé à droite (comme sur Mac).
   await setWinHeight(Math.max(OPEN_H, window.screen.height));
   openKind = "nc";
+  openAnchor = $("clock");
   $("clock").classList.add("open");
   nc.hidden = false;
   renderNC();
@@ -404,6 +421,55 @@ const timeAgo = (at: number) => {
   if (h < 24) return `il y a ${h} h`;
   return new Date(at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 };
+
+const ncExpanded = new Set<string>();
+let ncSwiped = false;
+
+/** Glisser une notification sur le côté l'efface (toute la pile si elle est repliée). */
+function swipeToClear(card: HTMLElement, ids: () => number[]) {
+  let start: { x: number; y: number; id: number } | null = null;
+  let dx = 0;
+  card.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || (e.target as Element).closest("button")) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    dx = 0;
+  });
+  card.addEventListener("pointermove", (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    dx = e.clientX - start.x;
+    if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(e.clientY - start.y)) return;
+    card.setPointerCapture(e.pointerId);
+    card.classList.add("swiping");
+    card.style.transform = `translateX(${dx}px)`;
+    card.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 260));
+  });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    card.classList.remove("swiping");
+    if (Math.abs(dx) > 90) {
+      ncSwiped = true;
+      setTimeout(() => (ncSwiped = false), 0);
+      const gone = ids();
+      card.style.transform = `translateX(${dx > 0 ? 420 : -420}px)`;
+      card.style.opacity = "0";
+      setTimeout(() => {
+        notifs = notifs.filter((o) => !gone.includes(o.id));
+        renderNC();
+        for (const id of gone) void invoke("notif_center_remove", { id });
+      }, dur(200));
+    } else {
+      if (Math.abs(dx) > 6) {
+        ncSwiped = true;
+        setTimeout(() => (ncSwiped = false), 0);
+      }
+      card.style.transform = "";
+      card.style.opacity = "";
+    }
+  };
+  card.addEventListener("pointerup", end);
+  card.addEventListener("pointercancel", end);
+}
 
 function renderNC() {
   if (nc.hidden) return;
@@ -430,18 +496,41 @@ function renderNC() {
         head.append(c);
       }
       g.append(head);
-      for (const n of items.slice(0, 4)) {
+      // Comme sur Mac : plusieurs notifications d'une appli forment une pile (la plus récente devant,
+      // le bord des autres derrière) ; un clic la déplie, « Afficher moins » la replie.
+      const stacked = items.length > 1 && !ncExpanded.has(app);
+      g.classList.toggle("stacked", stacked);
+      if (items.length > 1 && !stacked) {
+        const less = document.createElement("button");
+        less.className = "nc-less";
+        less.textContent = "Afficher moins";
+        less.addEventListener("click", (e) => {
+          e.stopPropagation();
+          ncExpanded.delete(app);
+          renderNC();
+        });
+        head.append(less);
+      }
+      for (const n of items.slice(0, stacked ? 1 : 6)) {
         const card = document.createElement("div");
         card.className = "nc-card";
-        // Comme sur Mac : un clic sur la notification ouvre l'appli qui l'a envoyée.
-        if (n.appId) {
+        if (stacked) {
           card.classList.add("can-open");
           card.addEventListener("click", (e) => {
-            if ((e.target as Element).closest("button")) return;
+            if ((e.target as Element).closest("button") || ncSwiped) return;
+            ncExpanded.add(app);
+            renderNC();
+          });
+        } else if (n.appId) {
+          // Un clic sur la notification ouvre l'appli qui l'a envoyée.
+          card.classList.add("can-open");
+          card.addEventListener("click", (e) => {
+            if ((e.target as Element).closest("button") || ncSwiped) return;
             closeAll();
             void invoke("activity_open", { target: `app:${n.appId}` });
           });
         }
+        swipeToClear(card, () => (stacked ? items : [n]).map((o) => o.id));
         const ic = document.createElement("span");
         ic.className = "nc-ico";
         if (n.image) ic.style.backgroundImage = `url("${n.image}")`;
@@ -471,6 +560,14 @@ function renderNC() {
         });
         card.append(ic, tx, x);
         g.append(card);
+      }
+      if (stacked) {
+        // Bords des notifications cachées derrière (deux au plus).
+        for (let k = 1; k <= Math.min(2, items.length - 1); k++) {
+          const edge = document.createElement("div");
+          edge.className = `nc-edge e${k}`;
+          g.append(edge);
+        }
       }
       return g;
     }),
@@ -526,6 +623,7 @@ async function toggleCC() {
   hidePanels();
   await setWinHeight(OPEN_H);
   openKind = "cc";
+  openAnchor = $("cc-btn");
   $("cc-btn").classList.add("open");
   cc.hidden = false;
   cc.style.left = `${window.innerWidth - cc.offsetWidth - 8}px`;
@@ -1089,6 +1187,7 @@ function applyOptions(o: Partial<Options>) {
   renderStatus();
   renderWxEv();
   void refreshTray();
+  renderSysIcons();
 }
 
 // ---------------------------------------------------------------- applis en arrière-plan
@@ -1114,10 +1213,18 @@ async function refreshTray() {
         img.alt = "";
         b.append(img);
       } else b.textContent = a.name.slice(0, 1);
-      b.addEventListener("click", () => void invoke("tray_open", { path: a.path }));
+      // Sa vraie icône de la zone de notification, si on la connaît : mêmes clics que sur la barre des tâches.
+      const real = () => sysIcons.find((s) => s.exe.toLowerCase() === a.path.toLowerCase());
+      b.addEventListener("click", () => {
+        const s = real();
+        if (s) sysClick(s.id, "left");
+        else void invoke("tray_open", { path: a.path });
+      });
       b.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        const s = real();
+        if (s && !e.shiftKey) return sysClick(s.id, "right");
         void openMenu(`tray-${i}`, b, [
           { head: a.name },
           { label: "Ouvrir", run: () => void invoke("tray_open", { path: a.path }) },
@@ -1131,6 +1238,93 @@ async function refreshTray() {
   sendRects();
 }
 setInterval(() => void refreshTray(), 10_000);
+
+// ---------------------------------------------------------------- icônes cachées (flèche de Windows)
+
+interface SysIcon { id: string; name: string; tip: string; exe: string; icon: string | null }
+let sysIcons: SysIcon[] = [];
+const trayMore = $("tray-more");
+
+function renderSysIcons() {
+  trayMore.hidden = opts.showTrayApps === false || sysIcons.length === 0;
+  if (openKind !== "tray-more") return;
+  if (trayMore.hidden) return closeAll();
+  // Panneau ouvert : mêmes icônes → mise à jour sur place (un clic en cours n'est pas perdu).
+  const cells = [...menu.querySelectorAll<HTMLElement>(".tg-cell")];
+  if (cells.length !== sysIcons.length || cells.some((c, i) => c.dataset.id !== sysIcons[i].id)) return fillSysPanel();
+  cells.forEach((c, i) => {
+    const s = sysIcons[i];
+    c.title = s.tip || s.name;
+    c.querySelector("span")!.textContent = s.name;
+    const img = c.querySelector("img");
+    if (img && s.icon && img.src !== s.icon) img.src = s.icon;
+  });
+}
+
+/** Clic transmis à l'appli une fois le panneau refermé (son menu s'ouvre là où est la souris). */
+function sysClick(id: string, button: "left" | "right") {
+  closeAll();
+  window.setTimeout(() => void invoke("systray_click", { id, button }), dur(170) + 40);
+}
+
+function fillSysPanel() {
+  menu.classList.remove("has-ck", "picked");
+  menu.classList.add("tray-grid");
+  menu.replaceChildren(
+    Object.assign(document.createElement("div"), { className: "mh", textContent: "Icônes cachées" }),
+    grid(),
+    Object.assign(document.createElement("div"), { className: "tg-hint", textContent: "Clic : ouvrir · Clic droit : menu de l'appli" }),
+  );
+}
+/** Grille des icônes, dans l'ordre où elles sont apparues. */
+function grid() {
+  const g = document.createElement("div");
+  g.className = "tg-grid";
+  g.append(
+    ...sysIcons.map((s) => {
+      const b = document.createElement("button");
+      b.className = "tg-cell";
+      b.dataset.id = s.id;
+      b.title = s.tip || s.name;
+      const i = document.createElement("i");
+      if (s.icon) i.append(Object.assign(document.createElement("img"), { src: s.icon, alt: "" }));
+      else i.textContent = s.name.slice(0, 1);
+      const t = document.createElement("span");
+      t.textContent = s.name;
+      b.append(i, t);
+      b.addEventListener("click", () => sysClick(s.id, "left"));
+      b.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        sysClick(s.id, "right");
+      });
+      return b;
+    }),
+  );
+  return g;
+}
+
+trayMore.addEventListener("click", async () => {
+  if (openKind === "tray-more") return closeAll();
+  hidePanels();
+  await setWinHeight(OPEN_H);
+  openKind = "tray-more";
+  openAnchor = trayMore;
+  trayMore.classList.add("open");
+  fillSysPanel();
+  menu.hidden = false;
+  const r = trayMore.getBoundingClientRect();
+  menu.style.left = `${Math.max(6, Math.min(r.left + r.width / 2 - menu.offsetWidth / 2, window.innerWidth - menu.offsetWidth - 6))}px`;
+  sendRects();
+});
+
+async function initSysIcons() {
+  sysIcons = await invoke<SysIcon[]>("systray_list").catch(() => [] as SysIcon[]);
+  renderSysIcons();
+  await on<SysIcon[]>("sola://systray", (l) => {
+    sysIcons = l;
+    renderSysIcons();
+  });
+}
 
 // ---------------------------------------------------------------- météo et prochain rendez-vous
 
@@ -1179,6 +1373,7 @@ async function main() {
   applyOptions(await api.moduleOptions<Options>("menubar"));
   await onModuleOptions<Options>("menubar", applyOptions);
   void initWxEv();
+  void initSysIcons();
 
   await on<CenterItem[]>("sola://notif-center", (l) => {
     notifs = l;

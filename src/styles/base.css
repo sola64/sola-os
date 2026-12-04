@@ -37,6 +37,33 @@
   box-sizing: border-box;
 }
 
+/* ---------- Typographie façon macOS ---------- */
+html {
+  font-kerning: normal;
+  font-feature-settings: "kern" 1, "calt" 1;
+  text-rendering: optimizeLegibility;
+}
+/* Grands textes : coupe Display, interlettrage resserré (comme SF Pro Display). */
+h1,
+h2,
+.big,
+.time,
+.display,
+.about h1,
+.m-title,
+.clock-time {
+  font-family: var(--sola-font-display, var(--sola-font));
+  letter-spacing: -0.018em;
+}
+/* Chiffres qui changent (heure, durées, pourcentages) : largeur fixe, rien ne « danse ». */
+time,
+.clock,
+.call-time,
+.live-tr,
+output {
+  font-variant-numeric: tabular-nums;
+}
+
 html,
 body {
   margin: 0;
@@ -73,6 +100,13 @@ button {
     fill var(--sola-dur-slow) var(--sola-ease-out),
     stroke var(--sola-dur-slow) var(--sola-ease-out),
     box-shadow var(--sola-dur-slow) var(--sola-ease-out) !important;
+}
+
+/* Mode jeu : tout ce qui tourne en boucle s'arrête pendant un jeu ou une vidéo en plein écran. */
+html.game-paused *,
+html.game-paused *::before,
+html.game-paused *::after {
+  animation-play-state: paused !important;
 }
 
 /* Réglage « Animations : réduites » : plus de mouvement, les changements sont immédiats. */
