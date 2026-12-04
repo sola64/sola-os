@@ -448,6 +448,7 @@ mod workarea {
     /// Corrections récentes : au-delà de 2 par tranche de 10 minutes, on laisse Windows faire.
     static FIXES: Mutex<Vec<std::time::Instant>> = Mutex::new(Vec::new());
     static GAVE_UP: AtomicBool = AtomicBool::new(false);
+    static MOVED: Mutex<Option<std::collections::HashSet<isize>>> = Mutex::new(None);
 
     fn allowed() -> bool {
         if GAVE_UP.load(Ordering::SeqCst) {
@@ -532,7 +533,10 @@ mod workarea {
             let c = &*(lp.0 as *const Ctx);
             if IsWindowVisible(h).as_bool() && IsZoomed(h).as_bool() && !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == c.mon {
                 let mut r = RECT::default();
-                if GetWindowRect(h, &mut r).is_ok() && r.top < c.work.top - 1 {
+                // Une fenêtre n'est recalée qu'une fois (une appli en administrateur refuse d'être
+                // déplacée : on ne réessaie pas en boucle).
+                let first_time = MOVED.lock().unwrap().get_or_insert_with(std::collections::HashSet::new).insert(h.0 as isize);
+                if first_time && GetWindowRect(h, &mut r).is_ok() && r.top < c.work.top - 1 {
                     // Bordure invisible des fenêtres agrandies (≈ 8 px) : gardée telle quelle.
                     let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
                     let _ = GetMonitorInfoW(c.mon, &mut mi);
