@@ -119,7 +119,22 @@ fn reload_silent_pages() {
     let app = crate::modules::screens::app();
     let alive = ALIVE.lock().unwrap().clone().unwrap_or_default();
     for (label, w) in app.webview_windows() {
-        if !WATCHED.iter().any(|p| label.starts_with(p)) || !w.is_visible().unwrap_or(false) {
+        if !WATCHED.iter().any(|p| label.starts_with(p)) {
+            continue;
+        }
+        // « Afficher le bureau » (Win+D) peut réduire la barre, le Dock ou l'Island : ils reviennent.
+        if w.is_minimized().unwrap_or(false) {
+            #[cfg(windows)]
+            if let Ok(h) = w.hwnd() {
+                use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+                unsafe {
+                    let _ = ShowWindow(windows::Win32::Foundation::HWND(h.0 as _), SW_SHOWNOACTIVATE);
+                }
+                crate::config::log(&format!("{label} réduite par Windows : remise à l'écran"));
+            }
+            continue;
+        }
+        if !w.is_visible().unwrap_or(false) {
             continue;
         }
         // Jamais vue vivante (page encore en chargement au démarrage) : on attend qu'elle le soit.
