@@ -37,6 +37,8 @@ pub struct MenubarState {
     rects: Mutex<HashMap<String, Vec<HitRect>>>,
     hovered: Mutex<HashSet<String>>,
     fullscreen: Mutex<HashSet<String>>,
+    /// Barre repliée vers le haut : une fenêtre agrandie passe dessous et Windows n'a pas laissé la place.
+    covered: Mutex<HashSet<String>>,
     appbars: Mutex<HashSet<String>>,
     /// Hauteur voulue par fenêtre (px logiques) : BAR_H, ou plus pendant qu'un menu est ouvert.
     heights: Mutex<HashMap<String, f64>>,
@@ -156,6 +158,7 @@ fn forget(app: &AppHandle, label: &str) {
     st.rects.lock().unwrap().remove(label);
     st.hovered.lock().unwrap().remove(label);
     st.fullscreen.lock().unwrap().remove(label);
+    st.covered.lock().unwrap().remove(label);
     st.heights.lock().unwrap().remove(label);
 }
 
@@ -261,6 +264,25 @@ fn tick(app: &AppHandle, n: u32) {
                 }
             }
         }
+        // Masquage intelligent (toutes les ~120 ms) : si Windows n'a pas laissé la place en haut et
+        // qu'une fenêtre agrandie passe sous la barre, la barre glisse vers le haut (la fenêtre n'est
+        // jamais coupée) ; elle revient quand la souris touche le haut de l'écran, comme sur Mac.
+        if n.is_multiple_of(3) {
+            if let Some(mon) = monitor_of(app, &label) {
+                let menu_open = st.heights.lock().unwrap().get(&label).is_some_and(|h| *h > BAR_H + 1.0);
+                let was = st.covered.lock().unwrap().contains(&label);
+                let cover = !menu_open && smart::covered(&mon, (BAR_H * mon.scale_factor()).round() as i32, was);
+                if cover != was {
+                    if cover {
+                        st.covered.lock().unwrap().insert(label.clone());
+                    } else {
+                        st.covered.lock().unwrap().remove(&label);
+                    }
+                    use tauri::Emitter;
+                    let _ = app.emit_to(label.as_str(), "menubar://covered", cover);
+                }
+            }
+        }
         if n.is_multiple_of(75) {
             if let Some(mon) = monitor_of(app, &label) {
                 keep_in_place(app, win, &mon);
@@ -269,12 +291,15 @@ fn tick(app: &AppHandle, n: u32) {
         }
         let (Ok(cursor), Ok(pos), Ok(scale)) = (win.cursor_position(), win.outer_position(), win.scale_factor()) else { continue };
         let (lx, ly) = ((cursor.x - pos.x as f64) / scale, (cursor.y - pos.y as f64) / scale);
-        let inside = st
-            .rects
-            .lock()
-            .unwrap()
-            .get(&label)
-            .is_some_and(|rs| rs.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h));
+        // Barre repliée : elle ne capte plus aucun clic (ils vont à la fenêtre dessous).
+        let folded = st.covered.lock().unwrap().contains(&label);
+        let inside = !folded
+            && st
+                .rects
+                .lock()
+                .unwrap()
+                .get(&label)
+                .is_some_and(|rs| rs.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h));
         let was = st.hovered.lock().unwrap().contains(&label);
         if inside != was {
             if inside {
@@ -572,5 +597,52 @@ mod workarea {
         }
         let ctx = Ctx { mon, work };
         let _ = EnumWindows(Some(each), LPARAM(&ctx as *const Ctx as isize));
+    }
+}
+
+/// Masquage intelligent de la barre (voir tick).
+mod smart {
+    /// Vrai si la barre doit se replier sur cet écran.
+    pub fn covered(mon: &tauri::Monitor, bar_px: i32, was_covered: bool) -> bool {
+        #[cfg(windows)]
+        unsafe {
+            use windows::Win32::Foundation::{POINT, RECT};
+            use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+            use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+            use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, GetWindowRect, IsZoomed};
+            let (mx, my) = (mon.position().x, mon.position().y);
+            let hmon = MonitorFromPoint(POINT { x: mx + 1, y: my + 1 }, MONITOR_DEFAULTTONEAREST);
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !GetMonitorInfoW(hmon, &mut mi).as_bool() {
+                return false;
+            }
+            // Windows a bien laissé la place : rien à faire, la barre reste.
+            if mi.rcWork.top >= my + bar_px {
+                return false;
+            }
+            // Souris tout en haut de l'écran, ou sur la barre : elle revient (et reste tant qu'on y est).
+            let mut c = POINT::default();
+            if GetCursorPos(&mut c).is_ok() && c.x >= mx && c.x < mx + mon.size().width as i32 {
+                // Bord haut touché : elle revient ; déjà revenue : elle reste tant que la souris est dessus.
+                if c.y <= my + 1 || (!was_covered && c.y < my + bar_px + 4) {
+                    return false;
+                }
+            }
+            // Clic gauche enfoncé (on déplace une fenêtre) : on ne bouge pas.
+            if GetAsyncKeyState(0x01) as u16 & 0x8000 != 0 {
+                return false;
+            }
+            let fg = GetForegroundWindow();
+            if fg.is_invalid() || MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != hmon || !IsZoomed(fg).as_bool() {
+                return false;
+            }
+            let mut r = RECT::default();
+            GetWindowRect(fg, &mut r).is_ok() && r.top < my + bar_px - 2
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (mon, bar_px, was_covered);
+            false
+        }
     }
 }

@@ -1371,6 +1371,13 @@ async function initWxEv() {
 
 // ---------------------------------------------------------------- démarrage
 
+// Masquage intelligent : la barre glisse vers le haut quand une fenêtre agrandie passe dessous
+// (et que Windows n'a pas laissé la place) ; elle revient quand la souris touche le haut de l'écran.
+void on<boolean>("menubar://covered", (c) => {
+  document.body.classList.toggle("covered", c);
+  if (c) closeAll();
+});
+
 async function main() {
   await initTheme();
   applyOptions(await api.moduleOptions<Options>("menubar"));

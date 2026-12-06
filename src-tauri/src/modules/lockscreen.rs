@@ -97,19 +97,48 @@ pub fn unlock(app: &AppHandle) {
     // D'abord retirer le rideau, puis verrouiller : verrouiller pendant qu'une fenêtre plein écran
     // « toujours devant » est au premier plan retardait l'écran de Windows de 20 à 30 s (écran noir).
     // La page s'est déjà fondue au noir : le bureau n'apparaît qu'une fraction de seconde au plus.
-    super::screens::on_main(app, |app| {
-        hide_all(app);
+    // Le rideau est détruit (pas seulement caché), puis on laisse un tiers de seconde à Windows
+    // avant de verrouiller : tant qu'il croit voir une appli plein écran, son écran de verrouillage
+    // n'apparaît qu'au bout de 15 à 30 s (écran noir « Code PIN »), alors que Win+L est instantané.
+    crate::config::log(&format!("verrouillage : glissé (état Windows avec le rideau : {})", notification_state()));
+    super::screens::on_main(app, destroy_all);
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(350));
+        crate::config::log(&format!("verrouillage : rideau retiré (état Windows : {}), verrouillage", notification_state()));
         lock_windows();
     });
-    crate::config::log("verrouillage : rideau retiré, Windows verrouillé");
 }
 
-fn hide_all(app: &AppHandle) {
+fn destroy_all(app: &AppHandle) {
     for (label, w) in app.webview_windows() {
         if label.starts_with(&super::window_label("lock-")) {
-            let _ = w.hide();
+            let _ = w.destroy();
         }
     }
+    HWNDS.lock().unwrap().clear();
+}
+
+/// Ce que Windows croit voir (plein écran, présentation…) : sert au diagnostic dans le journal.
+fn notification_state() -> String {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::Shell::SHQueryUserNotificationState;
+        return match SHQueryUserNotificationState() {
+            Ok(s) => match s.0 {
+                1 => "rien".into(),
+                2 => "occupé (plein écran)".into(),
+                3 => "jeu plein écran".into(),
+                4 => "présentation".into(),
+                5 => "normal".into(),
+                6 => "appli plein écran".into(),
+                7 => "Ne pas déranger".into(),
+                n => format!("{n}"),
+            },
+            Err(e) => format!("inconnu ({e})"),
+        };
+    }
+    #[cfg(not(windows))]
+    String::new()
 }
 
 fn lock_windows() {
