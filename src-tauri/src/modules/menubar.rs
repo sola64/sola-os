@@ -447,18 +447,23 @@ mod workarea {
     static STARTED: AtomicBool = AtomicBool::new(false);
     /// Corrections récentes : au-delà de 2 par tranche de 10 minutes, on laisse Windows faire.
     static FIXES: Mutex<Vec<std::time::Instant>> = Mutex::new(Vec::new());
-    static GAVE_UP: AtomicBool = AtomicBool::new(false);
-    static MOVED: Mutex<Option<std::collections::HashSet<isize>>> = Mutex::new(None);
+    /// Pause après une bagarre avec Windows (jamais définitive : au démarrage, le Dock qui cache la
+    /// barre des tâches fait recalculer la zone plusieurs fois, ce qui faisait abandonner pour de bon).
+    static PAUSED_UNTIL: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    static MOVED: Mutex<Option<std::collections::HashMap<isize, std::time::Instant>>> = Mutex::new(None);
 
     fn allowed() -> bool {
-        if GAVE_UP.load(Ordering::SeqCst) {
+        if PAUSED_UNTIL.lock().unwrap().is_some_and(|t| std::time::Instant::now() < t) {
             return false;
         }
         let mut f = FIXES.lock().unwrap();
-        f.retain(|t| t.elapsed() < std::time::Duration::from_secs(600));
-        if f.len() >= 4 {
-            GAVE_UP.store(true, Ordering::SeqCst);
-            crate::config::log("barre des menus : Windows reprend sans cesse la place en haut de l'écran, Sola OS n'insiste plus");
+        f.retain(|t| t.elapsed() < std::time::Duration::from_secs(60));
+        // Plus de 10 corrections en une minute (les deux écrans comptent) : Windows reprend la place
+        // en boucle ; on le laisse 5 minutes, puis on réessaie.
+        if f.len() >= 10 {
+            f.clear();
+            *PAUSED_UNTIL.lock().unwrap() = Some(std::time::Instant::now() + std::time::Duration::from_secs(300));
+            crate::config::log("barre des menus : Windows reprend sans cesse la place en haut de l'écran, nouvel essai dans 5 min");
             return false;
         }
         f.push(std::time::Instant::now());
@@ -533,9 +538,17 @@ mod workarea {
             let c = &*(lp.0 as *const Ctx);
             if IsWindowVisible(h).as_bool() && IsZoomed(h).as_bool() && !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == c.mon {
                 let mut r = RECT::default();
-                // Une fenêtre n'est recalée qu'une fois (une appli en administrateur refuse d'être
+                // Une fenêtre est recalée au plus toutes les 20 s (une appli en administrateur refuse d'être
                 // déplacée : on ne réessaie pas en boucle).
-                let first_time = MOVED.lock().unwrap().get_or_insert_with(std::collections::HashSet::new).insert(h.0 as isize);
+                let first_time = {
+                    let mut m = MOVED.lock().unwrap();
+                    let m = m.get_or_insert_with(std::collections::HashMap::new);
+                    let ok = m.get(&(h.0 as isize)).is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(20));
+                    if ok {
+                        m.insert(h.0 as isize, std::time::Instant::now());
+                    }
+                    ok
+                };
                 if first_time && GetWindowRect(h, &mut r).is_ok() && r.top < c.work.top - 1 {
                     // Bordure invisible des fenêtres agrandies (≈ 8 px) : gardée telle quelle.
                     let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
