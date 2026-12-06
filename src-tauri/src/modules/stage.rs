@@ -93,7 +93,15 @@ pub fn sync(app: &AppHandle) {
             let _ = win.set_position(PhysicalPosition::new(m.position().x, m.position().y));
             let _ = win.set_size(PhysicalSize::new(m.size().width, m.size().height));
             if kind == ALBUM {
-                show_no_activate(&win);
+                // Comme les widgets : affichée puis renvoyée tout en bas, derrière toutes les fenêtres.
+                let _ = win.show();
+                #[cfg(windows)]
+                if let Ok(h) = win.hwnd() {
+                    use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+                    unsafe {
+                        let _ = SetWindowPos(windows::Win32::Foundation::HWND(h.0 as _), Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    }
+                }
             }
             // La lueur se montre elle-même quand une musique joue (glow_visible).
         }

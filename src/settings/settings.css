@@ -1878,3 +1878,7 @@ h2,
   font-size: 12px;
   font-weight: 600;
 }
+#displays-settings .row-text {
+  flex: 1;
+  text-align: left;
+}
