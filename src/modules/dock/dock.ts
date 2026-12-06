@@ -16,6 +16,7 @@ interface DockOptions {
   iconSize: number;
   magnify: number;
   autohide: boolean;
+  showMinimized?: boolean;
   showRunning: boolean;
   bottomMargin: number;
   bgOpacity: number;
@@ -36,7 +37,10 @@ interface WinInfo {
 
 interface Item {
   key: string;
-  kind: "start" | "pinned" | "running" | "system" | "stack";
+  kind: "start" | "pinned" | "running" | "system" | "stack" | "minwin";
+  /** Fenêtre réduite (kind « minwin ») : sa fenêtre et son icône d'appli (la miniature est dans icon). */
+  hwnd?: string;
+  appIcon?: string | null;
   action?: string; // groupe système : réglages rapides, notifications, bureau, corbeille
   name: string;
   icon: string | null;
@@ -160,6 +164,27 @@ function makeEl(it: Omit<Item, "el" | "spring">) {
     ph.className = "ph";
     ph.innerHTML = SYS_SVG[it.action];
     el.append(ph);
+  } else if (it.kind === "minwin") {
+    // Fenêtre réduite : miniature de la fenêtre (instantané pris à la réduction), icône de l'appli en coin.
+    const box = document.createElement("div");
+    box.className = "min-box";
+    if (it.icon) {
+      const th = document.createElement("img");
+      th.className = "min-thumb";
+      th.src = convertFileSrc(it.icon);
+      th.draggable = false;
+      box.append(th);
+    }
+    if (it.appIcon) {
+      const ic = document.createElement("img");
+      ic.className = it.icon ? "min-ic" : "ico";
+      setAppIcon(ic, it.appIcon);
+      ic.draggable = false;
+      box.append(ic);
+    } else if (!it.icon) {
+      box.innerHTML = genericApp();
+    }
+    el.append(box);
   } else if (it.icon) {
     const img = document.createElement("img");
     img.className = "ico";
@@ -214,6 +239,15 @@ function rebuild() {
   next.push({ key: "sys:quick", kind: "system", action: "quick", name: "Réglages rapides (son, Wi-Fi, batterie)", icon: null, windows: [] });
   next.push({ key: "sys:notifications", kind: "system", action: "notifications", name: "Notifications et calendrier", icon: null, windows: [] });
   next.push({ key: "sys:desktop", kind: "system", action: "desktop", name: "Afficher le bureau", icon: null, windows: [] });
+  // Fenêtres réduites (comme sur Mac), juste avant les piles et la corbeille.
+  if (opts.showMinimized !== false) {
+    const mins = windows.filter((w) => w.minimized);
+    if (mins.length) seps.push(next.length);
+    for (const w of mins.slice(0, 8)) {
+      const info = appInfo.get(lower(w.exe));
+      next.push({ key: `min:${w.hwnd}`, kind: "minwin", hwnd: w.hwnd, name: w.title || info?.name || "", icon: minThumbs.get(w.hwnd) ?? null, appIcon: info?.icon ?? null, windows: [] });
+    }
+  }
   // Piles (comme le dossier Téléchargements du Mac), juste avant la corbeille.
   for (const f of opts.stacks ?? []) next.push({ key: `stack:${f}`, kind: "stack", action: f, name: stackName(f), icon: null, windows: [] });
   next.push({ key: "sys:trash", kind: "system", action: "trash", name: "Corbeille", icon: trashIcon, windows: [] });
@@ -637,6 +671,7 @@ async function activate(it: Item) {
   if (it.kind === "start") return void invoke("launchpad_toggle");
   if (it.kind === "system") return void invoke("shell_action", { name: it.action });
   if (it.kind === "stack") return void toggleStack(it);
+  if (it.kind === "minwin") return void invoke("win_activate", { hwnd: it.hwnd });
   if (it.windows.length) {
     const fg = it.windows.find((w) => w.foreground && !w.minimized);
     // Comme sur Mac / Windows : clic sur l'appli au premier plan = réduire ; sinon l'amener devant.
@@ -725,6 +760,13 @@ function menuFor(it: Item) {
       ["item", "Réglages du Dock…", () => void api.openSettings()],
     ], x, r.top);
   }
+  if (it.kind === "minwin") {
+    return openMenu([
+      ["head", it.name],
+      ["item", "Restaurer", () => void invoke("win_activate", { hwnd: it.hwnd })],
+      ["item", "Fermer", () => void invoke("win_close", { hwnd: it.hwnd })],
+    ], x, r.top);
+  }
   if (it.kind === "start") {
     return openMenu([
       ["item", "Menu Démarrer", () => void api.startMenu()],
@@ -779,6 +821,8 @@ interface JumpGroup {
   entries: ({ kind: "separator" } | { kind: "item"; label: string; icon: string | null; target: unknown })[];
 }
 let jumpToken = 0;
+/** Miniatures des fenêtres réduites (fichier pris à la réduction), par fenêtre. */
+const minThumbs = new Map<string, string>();
 
 function backgroundMenu(x: number) {
   openMenu([
@@ -1140,7 +1184,11 @@ async function main() {
     if (c && !hovered) setHidden(true);
     else if (!c && !opts.autohide) setHidden(false);
   });
-  await on<{ exe: string; minimized: boolean; shot: { path: string; x: number; y: number; w: number; h: number } | null }>("sola://minimize", (m) => {
+  await on<{ exe: string; minimized: boolean; hwnd: string; thumb: string | null; shot: { path: string; x: number; y: number; w: number; h: number } | null }>("sola://minimize", (m) => {
+    if (m.minimized && m.thumb) {
+      minThumbs.set(m.hwnd, m.thumb);
+      rebuild();
+    }
     const exe = lower(m.exe);
     const it = items.find((i) => i.exe === exe);
     if (!it) return;

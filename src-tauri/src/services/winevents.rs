@@ -12,6 +12,18 @@ struct Change {
     minimized: bool,
     /// Instantané pour l'effet génie (réduction seulement).
     shot: Option<crate::modules::genie::Shot>,
+    /// Fenêtre concernée, et miniature gardée pour le Dock (fenêtres réduites, à droite du Dock).
+    hwnd: String,
+    thumb: Option<String>,
+}
+
+/// Copie l'instantané de la fenêtre réduite (les fichiers du génie sont réutilisés en alternance).
+fn keep_thumb(hwnd: isize, shot: &crate::modules::genie::Shot) -> Option<String> {
+    let app = crate::modules::screens::app();
+    let dir = crate::config::config_dir(app).join("shots");
+    let dst = dir.join(format!("min-{hwnd:x}.bmp"));
+    std::fs::copy(&shot.path, &dst).ok()?;
+    Some(dst.to_string_lossy().into_owned())
 }
 
 pub fn start() {
@@ -40,11 +52,12 @@ mod win {
         let minimized = event == EVENT_SYSTEM_MINIMIZESTART;
         // Instantané préparé juste avant (survol du bouton réduire, bouton jaune, Dock) : voir genie.rs.
         let shot = if minimized { crate::modules::genie::take(hwnd.0 as isize) } else { None };
+        let thumb = shot.as_ref().and_then(|s| super::keep_thumb(hwnd.0 as isize, s));
         crate::modules::screens::emit_to_module(
             app,
             &crate::modules::window_label("dock"),
             super::EVENT,
-            super::Change { exe, minimized, shot },
+            super::Change { exe, minimized, shot, hwnd: (hwnd.0 as isize).to_string(), thumb },
         );
     }
 

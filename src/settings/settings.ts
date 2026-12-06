@@ -758,6 +758,7 @@ const DOCK_FIELDS: { key: string; kind: "switch" | "range"; title: string; sub: 
   { key: "autohide", kind: "switch", title: "Masquage automatique", sub: "Le Dock se cache ; touche le bas de l'écran pour le faire revenir." },
   { key: "smartHide", kind: "switch", title: "Masquage intelligent", sub: "Si Windows ne laisse pas la place en bas, le Dock ne rentre que quand une fenêtre agrandie passe dessous." },
   { key: "reserveSpace", kind: "switch", title: "Réserver la place", sub: "Les fenêtres agrandies s'arrêtent au-dessus du Dock." },
+  { key: "showMinimized", kind: "switch", title: "Fenêtres réduites", sub: "Une miniature de chaque fenêtre réduite, à droite du Dock (comme sur Mac)." },
   { key: "showRunning", kind: "switch", title: "Applis ouvertes", sub: "Affiche aussi les applis ouvertes non épinglées, après le séparateur." },
   { key: "hideWindowsTaskbar", kind: "switch", title: "Remplacer la barre des tâches Windows", sub: "Le Dock prend sa place. Elle revient si le Dock est désactivé ou Sola OS fermé." },
   { key: "bottomMargin", kind: "range", title: "Distance au bas de l'écran", sub: "", min: 0, max: 24, step: 1, unit: "px" },

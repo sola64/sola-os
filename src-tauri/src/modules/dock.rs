@@ -46,6 +46,7 @@ pub fn default_options() -> Value {
         "magnify": 60,               // grossissement au survol (%)
         "autohide": false,           // masquage automatique
         "smartHide": true,           // rentre seulement quand une fenêtre agrandie passe dessous
+        "showMinimized": true,       // fenêtres réduites en miniature, à droite du Dock
         "reserveSpace": true,        // les fenêtres agrandies s'arrêtent au-dessus du Dock
         "hideWindowsTaskbar": true,  // le Dock REMPLACE la barre des tâches Windows
         "showRunning": true,         // applis ouvertes non épinglées
