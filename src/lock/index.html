@@ -11,14 +11,16 @@
     <div class="shade"></div>
     <div class="screen" id="screen">
       <div class="top">
-        <div class="date" id="date"></div>
-        <div class="time" id="time"></div>
+        <div id="clock"></div>
         <div class="np" id="np" hidden>
           <div class="art" id="art"></div>
           <div class="np-text"><div class="np-title" id="np-title"></div><div class="np-artist" id="np-artist"></div></div>
-          <button class="np-b" id="np-prev" aria-label="Précédent"><svg viewBox="0 0 20 20"><path d="M5 4v12M16 4.5v11L8 10z" /></svg></button>
-          <button class="np-b" id="np-play" aria-label="Lecture"><svg viewBox="0 0 20 20"><path id="np-icon" d="M6 4l10 6-10 6z" /></svg></button>
-          <button class="np-b" id="np-next" aria-label="Suivant"><svg viewBox="0 0 20 20"><path d="M15 4v12M4 4.5v11L12 10z" /></svg></button>
+          <div class="np-prog"><span id="np-el">0:00</span><div class="np-bar"><i id="np-fill"></i></div><span id="np-tot">0:00</span></div>
+          <div class="np-ctl">
+            <button class="np-b" id="np-prev" aria-label="Précédent"><svg viewBox="0 0 20 20"><path d="M5 4v12M16 4.5v11L8 10z" /></svg></button>
+            <button class="np-b big" id="np-play" aria-label="Lecture"><svg viewBox="0 0 20 20"><path id="np-icon" d="M6 4l10 6-10 6z" /></svg></button>
+            <button class="np-b" id="np-next" aria-label="Suivant"><svg viewBox="0 0 20 20"><path d="M15 4v12M4 4.5v11L12 10z" /></svg></button>
+          </div>
         </div>
       </div>
       <div class="bottom" id="bottom">

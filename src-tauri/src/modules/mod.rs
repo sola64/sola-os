@@ -21,6 +21,7 @@ pub mod about;
 pub mod banner;
 pub mod quicklook;
 pub mod lockscreen;
+pub mod stage;
 pub mod snap;
 pub mod mission;
 pub mod screensaver;
@@ -317,6 +318,7 @@ pub fn start_enabled(app: &AppHandle) {
                     crate::config::log(&format!("module {} : erreur à l'ouverture : {e}", m.id));
                 }
             }
+            stage::sync(a); // album sur le bureau, lueur au rythme de la musique
         });
         crate::config::log(&format!("démarrage : modules secondaires ouverts ({})", ids.join(", ")));
     });

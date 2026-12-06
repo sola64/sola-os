@@ -63,48 +63,63 @@ body {
   flex-direction: column;
   align-items: center;
 }
-.date {
-  font-size: clamp(18px, 2.3vw, 26px);
-  font-weight: 600;
-  opacity: 0.85;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
+#clock {
+  --cf: clamp(90px, 12vw, 168px);
 }
-.time {
-  margin-top: -0.04em;
-  font-family: var(--sola-font-display, "Segoe UI Variable Display", "Segoe UI", sans-serif);
-  font-size: clamp(90px, 12vw, 168px);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.86);
-  mix-blend-mode: plus-lighter;
-  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.18);
-}
+/* Lecteur sous l'horloge : verre au choix (liquide, dépoli, sombre), opacité et taille réglables. */
 .np {
-  display: flex;
+  --np-k: 1;
+  --np-op: 1;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "art text" "prog prog" "ctl ctl";
   align-items: center;
-  gap: 10px;
-  width: min(360px, 80vw);
-  margin-top: 26px;
-  padding: 10px 12px;
-  border-radius: 18px;
-  background: rgba(30, 30, 34, 0.42);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18), 0 10px 30px -10px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(24px) saturate(1.4);
+  gap: 8px 12px;
+  width: calc(340px * var(--np-k));
+  margin-top: 34px;
+  padding: calc(14px * var(--np-k));
+  border-radius: calc(22px * var(--np-k));
+  font-size: calc(13px * var(--np-k));
+  isolation: isolate;
+}
+.np::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: var(--np-op);
+  transition: opacity 200ms;
+}
+.np[data-glass="liquid"]::before {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0.1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 0.5px rgba(255, 255, 255, 0.3), 0 16px 40px -14px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px) saturate(1.6);
+}
+.np[data-glass="frosted"]::before {
+  background: rgba(235, 238, 245, 0.32);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.35), 0 16px 40px -14px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(34px) saturate(1.2);
+}
+.np[data-glass="dark"]::before {
+  background: rgba(18, 18, 22, 0.62);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 16px 40px -14px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(24px);
 }
 .np[hidden] {
   display: none;
 }
 .art {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border-radius: 9px;
+  grid-area: art;
+  width: calc(46px * var(--np-k));
+  height: calc(46px * var(--np-k));
+  border-radius: calc(9px * var(--np-k));
   background: rgba(255, 255, 255, 0.12) center / cover no-repeat;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 .np-text {
-  flex: 1;
+  grid-area: text;
   min-width: 0;
 }
 .np-title,
@@ -114,16 +129,46 @@ body {
   white-space: nowrap;
 }
 .np-title {
-  font-size: 13px;
   font-weight: 600;
 }
 .np-artist {
-  font-size: 12px;
-  opacity: 0.7;
+  opacity: 0.72;
+}
+.np-prog {
+  grid-area: prog;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.np.no-prog .np-prog {
+  display: none;
+}
+.np-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+.np-bar i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: left;
+  transition: transform 900ms linear;
+}
+.np-ctl {
+  grid-area: ctl;
+  display: flex;
+  justify-content: center;
+  gap: calc(18px * var(--np-k));
 }
 .np-b {
-  width: 30px;
-  height: 30px;
+  width: calc(32px * var(--np-k));
+  height: calc(32px * var(--np-k));
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -132,15 +177,19 @@ body {
   place-items: center;
 }
 .np-b:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
 }
 .np-b svg {
-  width: 18px;
-  height: 18px;
+  width: 55%;
+  height: 55%;
   fill: #fff;
   stroke: #fff;
   stroke-width: 1.6;
   stroke-linejoin: round;
+}
+.np-b.big svg {
+  width: 68%;
+  height: 68%;
 }
 .bottom {
   display: flex;

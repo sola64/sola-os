@@ -57,6 +57,18 @@ pub struct Config {
     pub quick_look: bool,
     /// « Verrouiller l'écran » passe par l'écran de verrouillage Sola (façon Mac) avant celui de Windows.
     pub lock_screen: bool,
+    /// Style de l'horloge de l'écran de verrouillage : rounded, classic, light, serif, mono, tall, weekday.
+    pub lock_clock: String,
+    /// Style du widget horloge du bureau : analog (aiguilles) ou l'un des styles ci-dessus.
+    pub desk_clock: String,
+    /// Lecteur de l'écran de verrouillage : verre (liquid, frosted, dark), opacité et taille (1 = normale).
+    pub lock_glass: String,
+    pub lock_player_opacity: f64,
+    pub lock_player_size: f64,
+    /// Album sur le bureau : "off", "main", "all" ou le numéro d'un écran ("0", "1"…).
+    pub album_desktop: String,
+    /// Lueur au rythme de la musique : "off", "island" (avec l'Island), "main", "all" ou un numéro d'écran.
+    pub beat_glow: String,
     pub modules: BTreeMap<String, ModuleConfig>,
 }
 
@@ -77,6 +89,13 @@ impl Default for Config {
             night_theme: "sola-nuit".into(),
             quick_look: true,
             lock_screen: true,
+            lock_clock: "rounded".into(),
+            desk_clock: "analog".into(),
+            lock_glass: "liquid".into(),
+            lock_player_opacity: 1.0,
+            lock_player_size: 1.0,
+            album_desktop: "off".into(),
+            beat_glow: "off".into(),
             modules: BTreeMap::new() }
     }
 }

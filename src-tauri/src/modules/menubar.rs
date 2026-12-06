@@ -509,7 +509,10 @@ mod workarea {
                     continue;
                 }
                 if mi.rcWork.top >= t + h {
-                    continue; // Windows a bien réservé la place
+                    // Place bien réservée : une fenêtre agrandie pendant que Windows l'avait reprise
+                    // reste sous la barre (haut de la fenêtre caché) ; on la recale.
+                    relayout(mon, mi.rcWork);
+                    continue;
                 }
                 // Windows reprend la place juste après (il ne veut pas de la réservation) : on ne
                 // se bat jamais avec lui, sinon les fenêtres agrandies montent et descendent sans fin.

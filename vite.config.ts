@@ -42,6 +42,8 @@ export default defineConfig({
         banner: resolve(root, "banner/index.html"),
         quicklook: resolve(root, "quicklook/index.html"),
         lock: resolve(root, "lock/index.html"),
+        album: resolve(root, "album/index.html"),
+        glow: resolve(root, "glow/index.html"),
       },
     },
   },

@@ -236,3 +236,14 @@ mod tests {
         println!("modèle: {} / {}", super::reg(b, "SystemManufacturer"), super::reg(b, "SystemProductName"));
     }
 }
+
+/// Noms des écrans, dans l'ordre de Sola OS (le principal en premier).
+pub fn display_names(app: &tauri::AppHandle) -> Vec<String> {
+    #[cfg(windows)]
+    return displays(app).into_iter().map(|d| d.name).collect();
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Vec::new()
+    }
+}

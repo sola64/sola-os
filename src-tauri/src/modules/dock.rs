@@ -293,6 +293,7 @@ fn tick(app: &AppHandle, tick: u32) {
         });
         if changed {
             let _ = open(app);
+            super::stage::sync(app); // écrans changés : album et lueur suivent
             return;
         }
         // Si Windows a réaffiché sa barre (redémarrage de l'Explorateur…), on la recache.

@@ -8,6 +8,10 @@ import { initTheme } from "../../core/theme";
 import { positionOf } from "../../core/lyrics";
 import { describe } from "../island/panels";
 import { icon } from "../../core/icons";
+import { renderFace, type Face } from "../../core/clockface";
+
+// Style du widget horloge (Réglages › Écran verrouillé) : aiguilles ou l'un des styles numériques.
+let deskClock: Face | "analog" = "analog";
 
 type Size = "s" | "m" | "l";
 type Kind = "clock" | "weather" | "calendar" | "system" | "notes" | "music" | "batteries";
@@ -117,6 +121,10 @@ function updateClocks() {
     rot("[data-s]", s * 6);
   });
   document.querySelectorAll<HTMLElement>("[data-digital]").forEach((el) => (el.textContent = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`));
+  if (deskClock !== "analog") document.querySelectorAll<HTMLElement>("[data-face]").forEach((el) => {
+    renderFace(el, deskClock as Face, d, true);
+    el.classList.add("clock-face");
+  });
 }
 
 const DAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
@@ -173,6 +181,7 @@ function content(w: W): string {
   const [, h] = DIM[w.size];
   switch (w.type) {
     case "clock":
+      if (deskClock !== "analog") return `<div class="clock-face" data-face style="--cf:${w.size === "s" ? 46 : w.size === "m" ? 64 : 92}px"></div>`;
       if (w.size === "s") return `<div class="clock">${clockSvg(132)}</div>`;
       return `<div class="row fill"><div class="clock" style="width:${h - 32}px">${clockSvg(132)}</div>
         <div class="col"><span class="lbl">${DAYS[new Date().getDay()]} ${new Date().getDate()} ${MONTHS[new Date().getMonth()]}</span><span class="big" data-digital></span></div></div>`;
@@ -519,6 +528,16 @@ async function main() {
   art = a;
   devices = await api.devicesState();
   await on<typeof stats>("sola://system", (s) => { stats = s; refresh("system"); });
+
+  const applyStage = (st: { deskClock?: string }) => {
+    const v = (st.deskClock ?? "analog") as Face | "analog";
+    if (v === deskClock) return;
+    deskClock = v;
+    render();
+    updateClocks();
+  };
+  await on<{ deskClock?: string }>("sola://stage", applyStage);
+  deskClock = (await invoke<{ deskClock?: string }>("stage_get").catch(() => ({ deskClock: "analog" }))).deskClock as Face | "analog" ?? "analog";
 
   await loadWallpaper();
   render();

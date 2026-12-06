@@ -8,6 +8,7 @@ import { currentTheme, initTheme } from "../core/theme";
 import { BUNDLED_IDS, GALLERY, openEditor, readThemeFile } from "./theme-editor";
 import { genericApp, hydrateIcons, icon } from "../core/icons";
 import { showWelcome, welcomeDone } from "./welcome";
+import { FACES, renderFace, type Face } from "../core/clockface";
 
 hydrateIcons();
 
@@ -1352,6 +1353,8 @@ async function refresh(full = true) {
   renderModules();
   void renderAccent();
   void renderSun();
+  void renderLockSettings();
+  void renderDisplays();
   renderThemes();
   renderGeneral();
   if (full) {
@@ -1393,3 +1396,131 @@ async function main() {
 }
 
 void main();
+
+// ---------- Écran verrouillé : horloges et lecteur ----------
+interface StageCfg { lockClock: Face; deskClock: Face | "analog"; lockGlass: string; lockOpacity: number; lockSize: number; albumDesktop: string; beatGlow: string }
+const setStage = (patch: Partial<StageCfg>) => invoke("stage_set", { patch }).catch(() => {});
+
+async function renderLockSettings() {
+  const st = await invoke<StageCfg>("stage_get").catch(() => null);
+  if (!st) return;
+  const faceGrid = (cur: string, withAnalog: boolean, pick: (f: string) => void) => {
+    const grid = h("div", { class: "face-grid" });
+    const opts: [string, string][] = withAnalog ? [["analog", "Aiguilles"], ...FACES] : FACES;
+    for (const [id, name] of opts) {
+      const prev = h("div", { class: "face-prev" });
+      if (id === "analog") prev.innerHTML = `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 20V9M20 20l7 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+      else {
+        const f = h("div");
+        f.style.setProperty("--cf", id === "weekday" ? "30px" : "30px");
+        renderFace(f, id as Face, new Date(2026, 0, 1, 9, 41), false);
+        prev.append(f);
+      }
+      const b = h("button", { class: `face${id === cur ? " on" : ""}` }, prev, h("span", {}, name));
+      b.addEventListener("click", () => {
+        grid.querySelectorAll(".face").forEach((e) => e.classList.toggle("on", e === b));
+        pick(id);
+      });
+      grid.append(b);
+    }
+    return grid;
+  };
+  const glass = h("div", { class: "seg" },
+    ...([["liquid", "Liquide"], ["frosted", "Dépoli"], ["dark", "Sombre"]] as [string, string][]).map(([v, l]) => {
+      const b = h("button", { class: v === st.lockGlass ? "active" : "" }, l);
+      b.addEventListener("click", () => {
+        b.parentElement!.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+        void setStage({ lockGlass: v });
+      });
+      return b;
+    }),
+  );
+  const slider = (min: number, max: number, step: number, value: number, fmt: (v: number) => string, set: (v: number) => void) => {
+    const i = h("input", { type: "range", min, max, step, value }) as HTMLInputElement;
+    const out = h("output", {}, fmt(value));
+    let t = 0;
+    i.addEventListener("input", () => {
+      out.textContent = fmt(Number(i.value));
+      clearTimeout(t);
+      t = window.setTimeout(() => set(Number(i.value)), 120);
+    });
+    return h("div", { class: "slider" }, i, out);
+  };
+  const row = (title: string, sub: string, ctl: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), sub ? h("div", { class: "row-sub" }, sub) : ""), ctl);
+  $("lock-settings").replaceChildren(
+    h("h2", { class: "section-title" }, "Horloge de l'écran de verrouillage"),
+    faceGrid(st.lockClock, false, (f) => void setStage({ lockClock: f as Face })),
+    h("h2", { class: "section-title" }, "Lecteur"),
+    h("div", { class: "card list" },
+      row("Verre", "L'aspect de la carte du lecteur, sous l'horloge.", glass),
+      row("Opacité de la carte", "0 % : seuls la pochette, le titre et les boutons restent, posés sur l'image.", slider(0, 1, 0.05, st.lockOpacity, (v) => `${Math.round(v * 100)} %`, (v) => void setStage({ lockOpacity: v }))),
+      row("Taille", "", slider(0.7, 1.5, 0.05, st.lockSize, (v) => `${Math.round(v * 100)} %`, (v) => void setStage({ lockSize: v }))),
+      row("Aperçu", "Affiche l'écran de verrouillage pour voir le résultat. Glisse vers le haut pour verrouiller Windows.", h("button", { class: "btn", onclick: () => void invoke("power_action", { action: "lock" }) }, "Verrouiller")),
+    ),
+    h("h2", { class: "section-title" }, "Widget horloge du bureau"),
+    faceGrid(st.deskClock, true, (f) => void setStage({ deskClock: f as Face | "analog" })),
+  );
+}
+
+// ---------- Écrans ----------
+interface Disp { index: number; name: string; x: number; y: number; width: number; height: number; scale: number; primary: boolean }
+
+async function renderDisplays() {
+  const [list, st] = await Promise.all([invoke<Disp[]>("displays_list").catch(() => [] as Disp[]), invoke<StageCfg>("stage_get").catch(() => null)]);
+  if (!st || !list.length) return;
+  // Schéma des écrans à leur place et à leurs proportions.
+  const minX = Math.min(...list.map((d) => d.x)), minY = Math.min(...list.map((d) => d.y));
+  const maxX = Math.max(...list.map((d) => d.x + d.width)), maxY = Math.max(...list.map((d) => d.y + d.height));
+  const k = Math.min(420 / (maxX - minX), 150 / (maxY - minY));
+  const map = h("div", { class: "disp-map" });
+  map.style.width = `${(maxX - minX) * k}px`;
+  map.style.height = `${(maxY - minY) * k}px`;
+  for (const d of list) {
+    const b = h("div", { class: `disp${d.primary ? " main" : ""}` }, h("b", {}, String(d.index + 1)));
+    b.style.cssText = `left:${(d.x - minX) * k}px;top:${(d.y - minY) * k}px;width:${d.width * k - 6}px;height:${d.height * k - 6}px`;
+    map.append(b);
+  }
+  const names = h("div", { class: "card list" },
+    ...list.map((d) => h("div", { class: "row" },
+      h("div", { class: "disp-num" }, String(d.index + 1)),
+      h("div", { class: "row-text" }, h("div", { class: "row-title" }, d.name), h("div", { class: "row-sub" }, `${d.width} × ${d.height} · ${Math.round(d.scale * 100)} %`)),
+      d.primary ? h("span", { class: "badge" }, "Principal") : "",
+    )),
+  );
+  const pick = (cur: string, opts: [string, string][], set: (v: string) => void) => {
+    const sel = h("select", { class: "select" }) as HTMLSelectElement;
+    for (const [v, l] of opts) {
+      const o = h("option", { value: v }, l) as HTMLOptionElement;
+      o.selected = v === cur;
+      sel.append(o);
+    }
+    sel.addEventListener("change", () => set(sel.value));
+    return sel;
+  };
+  const screens: [string, string][] = list.length > 1 ? list.map((d) => [String(d.index), `Écran ${d.index + 1}`]) : [];
+  const mod = (id: string) => snap.modules.find((m) => m.id === id);
+  const allOf = (id: string) => ((mod(id)?.options as { allScreens?: boolean })?.allScreens ?? true) ? "all" : "main";
+  const modRow = (id: string, title: string, sub: string) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)),
+      pick(allOf(id), [["main", "Écran principal"], ["all", "Tous les écrans"]], (v) => void api.setModuleOptions(id, { allScreens: v === "all" }).then(() => refresh())));
+  const row = (title: string, sub: string, ctl: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)), ctl);
+  $("displays-settings").replaceChildren(
+    h("h2", { class: "section-title" }, "Branchés"),
+    h("div", { class: "disp-wrap" }, map),
+    names,
+    h("h2", { class: "section-title" }, "Afficher sur"),
+    h("div", { class: "card list" },
+      modRow("island", "Island", "En haut de l'écran."),
+      modRow("menubar", "Barre des menus", "Une barre par écran, ou seulement sur le principal."),
+      modRow("dock", "Dock", "En bas de l'écran."),
+      row("Album sur le bureau", "La pochette du morceau en cours, en grand sur le fond d'écran, derrière les fenêtres.",
+        pick(st.albumDesktop, [["off", "Désactivé"], ["main", "Écran principal"], ["all", "Tous les écrans"], ...screens], (v) => void setStage({ albumDesktop: v }))),
+      row("Beat Glow", "Une lueur autour de l'écran qui bat avec la musique, aux couleurs de la pochette. Coupée pendant les jeux en plein écran.",
+        pick(st.beatGlow, [["off", "Désactivé"], ["island", "Avec l'Island"], ["main", "Écran principal"], ["all", "Tous les écrans"], ...screens], (v) => void setStage({ beatGlow: v }))),
+      row("Écran de verrouillage Sola", "Il couvre toujours tous les écrans : rien ne reste visible sur un autre écran.", h("span", { class: "badge" }, "Tous les écrans")),
+    ),
+    h("p", { class: "hint" }, "Un écran choisi puis débranché rend sa place à l'écran principal jusqu'à ce qu'il soit rebranché."),
+  );
+}

@@ -53,4 +53,5 @@ fn refresh() {
     if on("menubar") {
         crate::modules::menubar::on_options(app);
     }
+    crate::modules::stage::sync(app);
 }

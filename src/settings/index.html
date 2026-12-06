@@ -64,6 +64,14 @@
           <svg data-icon="nav-widgets"></svg>
           <span>Widgets</span>
         </button>
+        <button class="nav-item" data-page="lockscreen">
+          <svg data-icon="clock"></svg>
+          <span>Écran verrouillé</span>
+        </button>
+        <button class="nav-item" data-page="displays">
+          <svg data-icon="desktop"></svg>
+          <span>Écrans</span>
+        </button>
         <button class="nav-item" data-page="general">
           <svg data-icon="nav-general"></svg>
           <span>Général</span>
@@ -179,6 +187,20 @@
         </section>
 
         <!-- ===== Résultats de recherche ===== -->
+        <!-- ===== Écran verrouillé : horloges et lecteur ===== -->
+        <section class="page" data-page="lockscreen">
+          <h1>Écran verrouillé</h1>
+          <p class="lead">L'horloge et le lecteur de l'écran de verrouillage Sola, et le widget horloge du bureau.</p>
+          <div id="lock-settings"></div>
+        </section>
+
+        <!-- ===== Écrans ===== -->
+        <section class="page" data-page="displays">
+          <h1>Écrans</h1>
+          <p class="lead">Choisis sur quel écran va chaque chose.</p>
+          <div id="displays-settings"></div>
+        </section>
+
         <section class="page" data-page="search">
           <h1>Recherche</h1>
           <div class="card list" id="search-results"></div>

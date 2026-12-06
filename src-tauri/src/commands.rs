@@ -1452,3 +1452,30 @@ pub fn lock_screen_get() -> bool {
 pub fn lock_screen_set(on: bool) {
     crate::config::update(crate::modules::screens::app(), |c| c.lock_screen = on);
 }
+
+// ---------- Horloges, lecteur, album et lueur (« scène ») ----------
+
+#[tauri::command]
+pub fn stage_get() -> serde_json::Value {
+    crate::modules::stage::get(crate::modules::screens::app())
+}
+
+#[tauri::command]
+pub async fn stage_set(patch: serde_json::Value) {
+    let app = crate::modules::screens::app();
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::modules::stage::set(app, &patch)).await;
+}
+
+#[tauri::command]
+pub async fn displays_list() -> Vec<crate::modules::stage::Display> {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || crate::modules::stage::displays(app)).await.unwrap_or_default()
+}
+
+/// La page de la lueur se montre (musique en cours) ou se cache.
+#[tauri::command]
+pub async fn glow_visible(window: tauri::Window, on: bool) {
+    let app = crate::modules::screens::app();
+    let label = window.label().to_string();
+    crate::modules::screens::on_main(app, move |app| crate::modules::stage::glow_visible(app, &label, on));
+}

@@ -5,6 +5,11 @@ import "./lock.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { api, on, type MusicState } from "../core/api";
 import { initTheme } from "../core/theme";
+import { renderFace, type Face } from "../core/clockface";
+
+interface Stage { lockClock: Face; lockGlass: "liquid" | "frosted" | "dark"; lockOpacity: number; lockSize: number }
+let stage: Stage = { lockClock: "rounded", lockGlass: "liquid", lockOpacity: 1, lockSize: 1 };
+let music: MusicState | null = null;
 
 void initTheme();
 const $ = (id: string) => document.getElementById(id)!;
@@ -13,10 +18,35 @@ let primary = true;
 let leaving = false;
 
 function tick() {
-  const now = new Date();
-  $("time").textContent = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  const d = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-  $("date").textContent = d.charAt(0).toUpperCase() + d.slice(1);
+  renderFace($("clock"), stage.lockClock);
+  progress();
+}
+
+// Réglages : style d'horloge, verre, opacité et taille du lecteur (Réglages › Écran verrouillé).
+function applyStage(s: Stage) {
+  stage = s;
+  const np = $("np");
+  np.dataset.glass = s.lockGlass;
+  np.style.setProperty("--np-op", String(s.lockOpacity));
+  np.style.setProperty("--np-k", String(s.lockSize));
+  tick();
+}
+void invoke<Stage>("stage_get").then(applyStage).catch(() => {});
+void on<Stage>("sola://stage", applyStage);
+
+const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+function progress() {
+  if (!music?.hasSession || !(music.duration > 0)) {
+    $("np").classList.add("no-prog");
+    return;
+  }
+  $("np").classList.remove("no-prog");
+  let p = music.position;
+  if (music.playing && music.updatedAt > 0) p += (Date.now() - music.updatedAt) / 1000;
+  p = Math.min(p, music.duration);
+  $("np-el").textContent = fmt(p);
+  $("np-tot").textContent = fmt(music.duration);
+  $("np-fill").style.transform = `scaleX(${p / music.duration})`;
 }
 tick();
 setInterval(tick, 1000);
@@ -34,7 +64,6 @@ async function user() {
 }
 
 // Musique en cours (écran principal) : comme le widget de l'écran verrouillé du Mac.
-let music: MusicState | null = null;
 async function showMusic(m?: MusicState) {
   music = m ?? (await api.musicState().catch(() => null));
   const np = $("np");
@@ -45,6 +74,7 @@ async function showMusic(m?: MusicState) {
   $("np-icon").setAttribute("d", music.playing ? "M5.5 4h3v12h-3zM11.5 4h3v12h-3z" : "M6 4l10 6-10 6z");
   const art = await api.musicArt().catch(() => null);
   $("art").style.backgroundImage = art ? `url("${art}")` : "";
+  progress();
 }
 $("np-play").addEventListener("click", () => void api.musicControl("toggle"));
 $("np-prev").addEventListener("click", () => void api.musicControl("prev"));

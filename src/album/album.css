@@ -1,0 +1,65 @@
+/* Pochette posée sur le bureau : grande, ombre douce, halo de ses couleurs. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--sola-font, "Segoe UI Variable Text", "Segoe UI", sans-serif);
+  color: #fff;
+}
+.album {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(34vmin, 380px);
+  transform: translate(-50%, -50%) scale(0.94);
+  opacity: 0;
+  transition: opacity 700ms ease, transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.album.on {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.halo {
+  position: absolute;
+  top: -12%;
+  left: -12%;
+  width: 124%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: center / cover no-repeat;
+  filter: blur(60px) saturate(1.6);
+  opacity: 0.55;
+}
+.cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08) center / cover no-repeat;
+  box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.7), 0 0 0 0.5px rgba(255, 255, 255, 0.15);
+}
+.title {
+  position: relative;
+  margin-top: 18px;
+  max-width: 100%;
+  font-size: clamp(15px, 1.6vmin, 20px);
+  font-weight: 700;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+}
+.artist {
+  position: relative;
+  margin-top: 3px;
+  font-size: clamp(13px, 1.3vmin, 16px);
+  opacity: 0.85;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+}

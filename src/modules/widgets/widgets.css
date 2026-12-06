@@ -712,3 +712,10 @@ html:not(.desk) .w:not(:hover) {
   filter: saturate(0.15) brightness(0.92);
   opacity: 0.78;
 }
+/* Widget horloge au style numérique choisi (Réglages › Écran verrouillé). */
+.clock-face {
+  height: 100%;
+  justify-content: center;
+  --cf-color: var(--sola-text, #fff);
+  text-shadow: none;
+}
