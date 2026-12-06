@@ -756,6 +756,7 @@ const DOCK_FIELDS: { key: string; kind: "switch" | "range"; title: string; sub: 
   { key: "magnify", kind: "range", title: "Grossissement", sub: "Agrandissement magnétique sous la souris (0 = aucun).", min: 0, max: 120, step: 5, unit: "%" },
   { key: "allScreens", kind: "switch", title: "Sur tous les écrans", sub: "Un Dock en bas de chaque écran (sinon : seulement l'écran principal)." },
   { key: "autohide", kind: "switch", title: "Masquage automatique", sub: "Le Dock se cache ; touche le bas de l'écran pour le faire revenir." },
+  { key: "smartHide", kind: "switch", title: "Masquage intelligent", sub: "Si Windows ne laisse pas la place en bas, le Dock ne rentre que quand une fenêtre agrandie passe dessous." },
   { key: "reserveSpace", kind: "switch", title: "Réserver la place", sub: "Les fenêtres agrandies s'arrêtent au-dessus du Dock." },
   { key: "showRunning", kind: "switch", title: "Applis ouvertes", sub: "Affiche aussi les applis ouvertes non épinglées, après le séparateur." },
   { key: "hideWindowsTaskbar", kind: "switch", title: "Remplacer la barre des tâches Windows", sub: "Le Dock prend sa place. Elle revient si le Dock est désactivé ou Sola OS fermé." },

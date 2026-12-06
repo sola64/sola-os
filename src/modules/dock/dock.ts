@@ -761,9 +761,11 @@ function backgroundMenu(x: number) {
 // ---------------------------------------------------------------- souris
 
 let hideTimer = 0;
+// Masquage intelligent : une fenêtre agrandie passe sous le Dock (Windows n'a pas laissé la place).
+let covered = false;
 
 function setHidden(h: boolean) {
-  if (!opts.autohide) h = false;
+  if (!opts.autohide && !covered) h = false;
   if (h === hidden) return;
   hidden = h;
   const off = h ? barRect.h + opts.bottomMargin + 12 : 0;
@@ -1102,6 +1104,11 @@ async function main() {
   });
   await on<boolean>("dock://drag", (over) => dock.classList.toggle("drop-target", over));
   await on<boolean>("dock://hover", onHover);
+  await on<boolean>("dock://covered", (c) => {
+    covered = c;
+    if (c && !hovered) setHidden(true);
+    else if (!c && !opts.autohide) setHidden(false);
+  });
   await on<{ exe: string; minimized: boolean; shot: { path: string; x: number; y: number; w: number; h: number } | null }>("sola://minimize", (m) => {
     const exe = lower(m.exe);
     const it = items.find((i) => i.exe === exe);

@@ -33,6 +33,8 @@ pub struct DockState {
     rects: Mutex<HashMap<String, HitRect>>,
     hovered: Mutex<HashSet<String>>,
     fullscreen: Mutex<HashSet<String>>,
+    /// Dock rentré : une fenêtre agrandie passe dessous et Windows n'a pas laissé la place en bas.
+    covered: Mutex<HashSet<String>>,
     tracker_started: AtomicBool,
     /// Fenêtres déclarées comme « barre d'application » (place réservée).
     appbars: Mutex<HashSet<String>>,
@@ -43,6 +45,7 @@ pub fn default_options() -> Value {
         "iconSize": 40,              // taille des icônes au repos (px) — celle du Mac en 1080p
         "magnify": 60,               // grossissement au survol (%)
         "autohide": false,           // masquage automatique
+        "smartHide": true,           // rentre seulement quand une fenêtre agrandie passe dessous
         "reserveSpace": true,        // les fenêtres agrandies s'arrêtent au-dessus du Dock
         "hideWindowsTaskbar": true,  // le Dock REMPLACE la barre des tâches Windows
         "showRunning": true,         // applis ouvertes non épinglées
@@ -345,6 +348,31 @@ fn tick(app: &AppHandle, tick: u32) {
         if tick.is_multiple_of(40) {
             keep_in_place(app, win);
         }
+        // Masquage intelligent (toutes les ~125 ms) : Dock rentré quand une fenêtre agrandie passe
+        // dessous et que Windows n'a pas laissé la place ; il ressort quand la souris touche le bas.
+        if tick.is_multiple_of(5) {
+            let o = opt(app);
+            if !opt_bool(&o, "autohide", false) && opt_bool(&o, "smartHide", true) {
+                if let Some(mon) = monitor_of(app, &label) {
+                    let icon = o["iconSize"].as_f64().unwrap_or(52.0);
+                    let margin = o["bottomMargin"].as_f64().unwrap_or(6.0);
+                    let h = ((icon + 10.0 + margin + 4.0) * mon.scale_factor()).round() as i32;
+                    let hov = st.hovered.lock().unwrap().contains(&label);
+                    let cover = !hov && smart_covered(&mon, h);
+                    let was = st.covered.lock().unwrap().contains(&label);
+                    if cover != was {
+                        if cover {
+                            st.covered.lock().unwrap().insert(label.clone());
+                        } else {
+                            st.covered.lock().unwrap().remove(&label);
+                        }
+                        let _ = app.emit_to(label.as_str(), "dock://covered", cover);
+                    }
+                }
+            } else if st.covered.lock().unwrap().remove(&label) {
+                let _ = app.emit_to(label.as_str(), "dock://covered", false);
+            }
+        }
         if st.fullscreen.lock().unwrap().contains(&label) {
             continue;
         }
@@ -622,4 +650,41 @@ fn start_menu_open() -> bool {
     }
     #[cfg(not(windows))]
     false
+}
+
+/// Vrai si le Dock doit rentrer sur cet écran (voir tick) : place du bas non réservée par Windows et
+/// fenêtre agrandie au premier plan qui descend jusque sous le Dock.
+fn smart_covered(mon: &tauri::Monitor, dock_px: i32) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::Foundation::{POINT, RECT};
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+        use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, GetWindowRect, IsZoomed};
+        let (mx, my) = (mon.position().x, mon.position().y);
+        let bottom = my + mon.size().height as i32;
+        let hmon = MonitorFromPoint(POINT { x: mx + 1, y: my + 1 }, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(hmon, &mut mi).as_bool() || mi.rcWork.bottom <= bottom - dock_px {
+            return false; // la place est réservée : le Dock reste
+        }
+        let mut c = POINT::default();
+        if GetCursorPos(&mut c).is_ok() && c.x >= mx && c.x < mx + mon.size().width as i32 && c.y >= bottom - 2 {
+            return false; // souris tout en bas : il ressort
+        }
+        if GetAsyncKeyState(0x01) as u16 & 0x8000 != 0 {
+            return false;
+        }
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() || MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != hmon || !IsZoomed(fg).as_bool() {
+            return false;
+        }
+        let mut r = RECT::default();
+        GetWindowRect(fg, &mut r).is_ok() && r.bottom > bottom - dock_px + 2
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (mon, dock_px);
+        false
+    }
 }
