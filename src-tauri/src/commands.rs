@@ -1479,3 +1479,20 @@ pub async fn glow_visible(window: tauri::Window, on: bool) {
     let label = window.label().to_string();
     crate::modules::screens::on_main(app, move |app| crate::modules::stage::glow_visible(app, &label, on));
 }
+
+// ---------- Barre des menus : clavier, Rechercher, Vue des tâches ----------
+
+#[tauri::command]
+pub fn keyboard_get() -> crate::services::keyboard::Keyboard {
+    crate::services::keyboard::current()
+}
+
+#[tauri::command]
+pub fn keyboard_next() {
+    crate::services::keyboard::next();
+}
+
+#[tauri::command]
+pub fn taskbar_buttons() -> crate::services::keyboard::TaskbarButtons {
+    crate::services::keyboard::taskbar_buttons()
+}

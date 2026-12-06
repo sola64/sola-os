@@ -8,6 +8,7 @@
 
 pub mod appearance;
 pub mod pcinfo;
+pub mod keyboard;
 pub mod quicklook;
 pub mod attention;
 pub mod audio;

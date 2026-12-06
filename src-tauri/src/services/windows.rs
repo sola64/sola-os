@@ -324,6 +324,8 @@ pub fn shell_action(name: &str) -> Result<(), String> {
         "quick" => win::press_win(b'A'),         // son, Wi-Fi, Bluetooth, batterie
         "notifications" => win::press_win(b'N'), // notifications + calendrier
         "desktop" => win::press_win(b'D'),       // afficher le bureau
+        "search" => win::press_win(b'S'),        // recherche Windows
+        "taskview" => win::press_win(0x09),        // Vue des tâches (Win+Tab)
         "trash" => {
             std::process::Command::new("explorer").arg(format!("shell:{RECYCLE_BIN}")).spawn().map_err(|e| e.to_string())?;
         }

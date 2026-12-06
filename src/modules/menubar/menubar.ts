@@ -1378,6 +1378,32 @@ void on<boolean>("menubar://covered", (c) => {
   if (c) closeAll();
 });
 
+// Langue du clavier de l'appli au premier plan (si plusieurs sont installées) ; un clic : la suivante.
+// Boutons Rechercher / Vue des tâches : seulement s'ils sont affichés sur la barre des tâches de Windows.
+async function initKeyboard() {
+  const kb = $("kb");
+  const refresh = async () => {
+    const k = await invoke<{ code: string; name: string; several: boolean }>("keyboard_get").catch(() => null);
+    kb.hidden = !k?.several;
+    if (k && kb.textContent !== k.code) {
+      kb.textContent = k.code;
+      kb.title = `${k.name} (clic : langue suivante)`;
+    }
+  };
+  kb.addEventListener("click", async () => {
+    await invoke("keyboard_next").catch(() => {});
+    window.setTimeout(() => void refresh(), 150);
+  });
+  void refresh();
+  window.setInterval(() => void refresh(), 1500);
+  const tb = await invoke<{ search: boolean; taskview: boolean }>("taskbar_buttons").catch(() => ({ search: false, taskview: false }));
+  $("tb-search").hidden = !tb.search;
+  $("tb-taskview").hidden = !tb.taskview;
+  $("tb-search").addEventListener("click", () => void invoke("shell_action", { name: "search" }));
+  $("tb-taskview").addEventListener("click", () => void invoke("shell_action", { name: "taskview" }));
+}
+void initKeyboard();
+
 async function main() {
   await initTheme();
   applyOptions(await api.moduleOptions<Options>("menubar"));
@@ -1456,7 +1482,7 @@ function fitAroundIsland() {
   const limitRight = cx + ISLAND_HALF;
   const limitLeft = cx - ISLAND_HALF;
   const right = $("right");
-  const candidates: HTMLElement[] = [...right.querySelectorAll<HTMLElement>(".tray-app"), $("ev"), $("wx"), $("music")];
+  const candidates: HTMLElement[] = [$("tb-search"), $("tb-taskview"), $("kb"), ...right.querySelectorAll<HTMLElement>(".tray-app"), $("ev"), $("wx"), $("music")];
   candidates.forEach((el) => el.classList.remove("no-room"));
   for (const el of candidates) {
     if (right.getBoundingClientRect().left >= limitRight) break;
