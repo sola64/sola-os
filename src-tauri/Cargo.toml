@@ -78,8 +78,11 @@ windows = { version = "0.62", features = [
   "UI_Notifications_Management",
   "ApplicationModel",
   "Win32_UI_Accessibility",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_UI_Shell_PropertiesSystem",
 ] }
 windows-future = "0.3"
+windows-core = "0.62"
 windows-collections = "0.3"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]

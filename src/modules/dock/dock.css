@@ -635,3 +635,10 @@ html.repaint .glass-shell {
   from { opacity: 0.25; }
   to { opacity: 0.9; }
 }
+/* Listes de raccourcis : petite icône à gauche de chaque entrée. */
+.mi-ic {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  vertical-align: middle;
+}

@@ -77,6 +77,8 @@ pub fn run() {
             commands::lock_unlock,
             commands::stage_get,
             commands::keyboard_get,
+            commands::dock_jumplist,
+            commands::dock_jumplist_open,
             commands::keyboard_next,
             commands::taskbar_buttons,
             commands::stage_set,

@@ -663,7 +663,9 @@ function closeMenu() {
   layout();
 }
 
-function openMenu(entries: (["item", string, () => void, boolean?] | ["sep"] | ["head", string])[], anchorX: number, anchorTop: number) {
+type MenuEntry = ["item", string, () => void, boolean?, string?] | ["sep"] | ["head", string];
+
+function openMenu(entries: MenuEntry[], anchorX: number, anchorTop: number) {
   menu.replaceChildren(
     ...entries.map((e) => {
       const d = document.createElement("div");
@@ -672,11 +674,16 @@ function openMenu(entries: (["item", string, () => void, boolean?] | ["sep"] | [
         d.className = "mh";
         d.textContent = e[1];
       } else {
-        const [, label, fn, checked] = e;
+        const [, label, fn, checked, iconUrl] = e;
         d.className = "mi";
         const ck = document.createElement("span");
         ck.className = "ck";
-        ck.textContent = checked ? "✓" : "";
+        if (iconUrl) {
+          const img = document.createElement("img");
+          img.src = iconUrl;
+          img.className = "mi-ic";
+          ck.append(img);
+        } else ck.textContent = checked ? "✓" : "";
         const t = document.createElement("span");
         t.textContent = label;
         d.append(ck, t);
@@ -725,7 +732,7 @@ function menuFor(it: Item) {
       ["item", "Réglages du Dock…", () => void api.openSettings()],
     ], x, r.top);
   }
-  const e: (["item", string, () => void, boolean?] | ["sep"] | ["head", string])[] = [["head", it.name]];
+  const e: MenuEntry[] = [["head", it.name]];
   for (const w of it.windows.slice(0, 8)) {
     e.push(["item", w.title || it.name, () => void invoke("win_activate", { hwnd: w.hwnd }), w.foreground]);
   }
@@ -747,7 +754,31 @@ function menuFor(it: Item) {
     }]);
   }
   openMenu(e, x, r.top);
+  // Liste de raccourcis de l'appli (comme la barre des tâches) : ajoutée dès qu'elle est lue.
+  const program = it.fav?.target ?? it.fav?.path ?? it.windows[0]?.exe;
+  if (!program) return;
+  const token = ++jumpToken;
+  void invoke<JumpGroup[]>("dock_jumplist", { exe: program, hwnds: it.windows.map((w) => w.hwnd) }).then((groups) => {
+    if (token !== jumpToken || !menuOpen || !groups.length) return;
+    const names: Record<string, string> = { pinned: "Épinglés", frequent: "Fréquents", recent: "Récents", tasks: "Tâches" };
+    const jl: MenuEntry[] = [];
+    for (const g of groups) {
+      jl.push(["head", g.section.kind === "custom" ? g.section.name ?? "" : names[g.section.kind] ?? ""]);
+      for (const en of g.entries) {
+        if (en.kind === "separator") jl.push(["sep"]);
+        else jl.push(["item", en.label, () => void invoke("dock_jumplist_open", { target: en.target, program }).catch(() => {}), false, en.icon ?? undefined]);
+      }
+    }
+    jl.push(["sep"]);
+    openMenu([...jl, ...e], x, r.top);
+  }).catch(() => {});
 }
+
+interface JumpGroup {
+  section: { kind: string; name?: string };
+  entries: ({ kind: "separator" } | { kind: "item"; label: string; icon: string | null; target: unknown })[];
+}
+let jumpToken = 0;
 
 function backgroundMenu(x: number) {
   openMenu([

@@ -3941,6 +3941,7 @@ dependencies = [
  "window-vibrancy 0.6.0",
  "windows 0.62.2",
  "windows-collections",
+ "windows-core 0.62.2",
  "windows-future",
  "windows-sys 0.59.0",
  "winreg 0.55.0",

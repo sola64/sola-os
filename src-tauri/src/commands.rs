@@ -1496,3 +1496,53 @@ pub fn keyboard_next() {
 pub fn taskbar_buttons() -> crate::services::keyboard::TaskbarButtons {
     crate::services::keyboard::taskbar_buttons()
 }
+
+// ---------- Listes de raccourcis du Dock (clic droit) ----------
+
+/// Thread COM « STA » dédié : les interfaces du shell l'exigent.
+#[cfg(windows)]
+fn on_sta<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Option<R> {
+    std::thread::spawn(move || unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
+        let r = f();
+        windows::Win32::System::Com::CoUninitialize();
+        r
+    })
+    .join()
+    .ok()
+}
+
+#[tauri::command]
+pub async fn dock_jumplist(exe: String, hwnds: Vec<String>) -> serde_json::Value {
+    #[cfg(windows)]
+    {
+        let wins: Vec<isize> = hwnds.iter().filter_map(|h| h.parse().ok()).collect();
+        let groups = tauri::async_runtime::spawn_blocking(move || on_sta(move || crate::services::jumplist::for_dock_item(&exe, &wins)).unwrap_or_default())
+            .await
+            .unwrap_or_default();
+        return serde_json::to_value(groups).unwrap_or_default();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (exe, hwnds);
+        serde_json::Value::Array(vec![])
+    }
+}
+
+#[tauri::command]
+pub async fn dock_jumplist_open(target: serde_json::Value, program: Option<String>) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let target: crate::services::jumplist::Target = serde_json::from_value(target).map_err(|e| e.to_string())?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            on_sta(move || crate::services::jumplist::open(&target, program.as_deref()).map_err(|e| e.to_string())).unwrap_or(Err("échec".into()))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (target, program);
+        Ok(())
+    }
+}

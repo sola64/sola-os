@@ -9,6 +9,8 @@
 pub mod appearance;
 pub mod pcinfo;
 pub mod keyboard;
+#[cfg(windows)]
+pub mod jumplist;
 pub mod quicklook;
 pub mod attention;
 pub mod audio;
