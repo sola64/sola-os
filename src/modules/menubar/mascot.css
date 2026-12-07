@@ -449,3 +449,45 @@
     transform: rotate(12deg);
   }
 }
+
+/* Ciel : croissant de lune la nuit ; soleil qui se lève au matin. */
+.m-sky {
+  position: absolute;
+  top: 1px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  pointer-events: none;
+}
+.m-sky[data-sky="moon"],
+.m-sky[data-sky="moonrise"] {
+  border-radius: 50%;
+  box-shadow: inset -2px 1px 0 0 #fff3b0;
+  filter: drop-shadow(0 0 2px rgba(255, 243, 176, 0.6));
+}
+.m-sky[data-sky="moonrise"] {
+  animation: m-rise-sky 2.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.m-sky[data-sky="sunrise"] {
+  border-radius: 50%;
+  background: #ffb547;
+  box-shadow: 0 0 5px 1px rgba(255, 181, 71, 0.75);
+  animation: m-rise-sky 3s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes m-rise-sky {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+/* La nuit, pas de soleil d'été ; et quand il dort, la lune reste mais plus discrète. */
+.item.mascot.night .m-season[data-season="summer"]::before {
+  display: none;
+}
+.item.mascot[data-mood="sleep"] .m-sky {
+  opacity: 0.6;
+}

@@ -87,6 +87,8 @@ interface Look {
   extras: Extra[];
   /** Moment de la journée : café le matin, yeux mi-clos le soir. */
   day: "" | "morning" | "evening";
+  /** Clin d'œil (œil droit fermé). */
+  wink: boolean;
 }
 
 export interface MascotConfig {
@@ -134,6 +136,10 @@ function svg(mood: Mood, blink: boolean, hat: Hat, look: Look) {
   const closed = blink || mood === "sleep" || look.petted || look.ears;
   const dx = closed ? 0 : look.x;
   for (const ex of [5, 11]) {
+    if (look.wink && ex === 11 && !closed) {
+      rects += px(ex + dx, 5, "var(--m-line)") + px(ex + dx - 1, 5, "var(--m-line)");
+      continue;
+    }
     if (!closed && mood !== "worried" && look.day === "evening") rects += px(ex + dx, 5, "var(--m-line)") + `<rect x="${ex + dx}" y="4" width="1" height="1" fill="var(--m-line)" fill-opacity="0.35"/>`;
     else if (closed || mood === "worried") rects += px(ex + dx, 5, "var(--m-line)");
     else rects += px(ex + dx, 4, "var(--m-line)") + px(ex + dx, 5, "var(--m-line)");
@@ -188,6 +194,8 @@ export interface MascotInput {
   focus: boolean;
   /** Batteries des casques, manettes, souris… (0 à 100). */
   accessories: { name: string; level: number }[];
+  /** Jour ou nuit, selon la météo du lieu (lever et coucher du soleil). */
+  isDay: boolean | null;
 }
 
 export interface Mascot {
@@ -209,6 +217,8 @@ export interface Mascot {
   age: () => number;
   /** Le PC va s'éteindre, redémarrer, se mettre en veille ou fermer la session : il dit au revoir. */
   goodbye: (kind: string) => void;
+  /** Quelque chose vient d'être copié (texte, lien ou image). */
+  copied: (kind: string) => void;
   /** Un téléchargement vient de se terminer. */
   downloaded: (name: string) => void;
 }
@@ -245,7 +255,12 @@ export function initMascot(btn: HTMLElement): Mascot {
   const timerEl = document.createElement("span");
   timerEl.className = "m-timer";
   btn.append(timerEl);
-  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null, volume: null, iphone: false, focus: false, accessories: [] };
+  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null, volume: null, iphone: false, focus: false, accessories: [], isDay: null };
+  let wasDay: boolean | null = null;
+  let lastCopySay = 0;
+  // Ciel : la lune la nuit, le soleil qui se lève au matin.
+  const skyEl = document.createElement("span");
+  skyEl.className = "m-sky";
   const lowAcc = new Set<string>();
   let typedBefore = -1;
   let fastFor = 0;
@@ -254,8 +269,8 @@ export function initMascot(btn: HTMLElement): Mascot {
   const seasonEl = document.createElement("span");
   seasonEl.className = "m-season";
   seasonEl.innerHTML = "<i></i><i></i><i></i>";
-  btn.append(seasonEl);
-  const look: Look = { x: 0, petted: false, wear: "", ears: false, game: false, phone: false, extras: [], day: "" };
+  btn.append(seasonEl, skyEl);
+  const look: Look = { x: 0, petted: false, wear: "", ears: false, game: false, phone: false, extras: [], day: "", wink: false };
   let cfg: MascotConfig = { notifs: true, songs: true, sneeze: true, idle: true, daypart: true, size: "m", color: "white", birthday: "" };
   let lastSong = "";
   let angryUntil = 0;
@@ -336,6 +351,23 @@ export function initMascot(btn: HTMLElement): Mascot {
     btn.dataset.day = cfg.daypart && hr >= 14 && hr < 18 ? "pm" : look.day;
     btn.dataset.size = cfg.size;
     const mo = nowD.getMonth() + 1;
+    // Lever et coucher du soleil (jour/nuit du lieu de la météo).
+    if (input.isDay != null) {
+      if (wasDay === false && input.isDay) {
+        skyEl.dataset.sky = "sunrise";
+        jump();
+        say("Le soleil se lève !", 4000);
+        window.setTimeout(() => {
+          if (skyEl.dataset.sky === "sunrise") skyEl.dataset.sky = "";
+        }, 60_000);
+      } else if (wasDay === true && !input.isDay) {
+        skyEl.dataset.sky = "moonrise";
+        say("La lune se lève… bonne soirée !", 4000);
+      } else if (!input.isDay && skyEl.dataset.sky !== "moonrise") skyEl.dataset.sky = "moon";
+      else if (input.isDay && skyEl.dataset.sky !== "sunrise") skyEl.dataset.sky = "";
+      btn.classList.toggle("night", !input.isDay);
+      wasDay = input.isDay;
+    }
     seasonEl.dataset.season = mo <= 2 || mo === 12 ? "winter" : mo <= 5 ? "spring" : mo <= 8 ? "summer" : "autumn";
     // Batteries des accessoires : une fois sous 10 %, de nouveau après une recharge (au-dessus de 20 %).
     for (const a of input.accessories) {
@@ -659,6 +691,19 @@ export function initMascot(btn: HTMLElement): Mascot {
       const bye: Record<string, string> = { sleep: "Bonne nuit !", restart: "À tout de suite !", logout: "Au revoir !" };
       bubble.textContent = bye[kind] ?? "À bientôt !";
       btn.classList.add("talk"); // même pendant un jeu : c'est le dernier mot
+    },
+    copied: (kind: string) => {
+      look.wink = true;
+      draw();
+      window.setTimeout(() => {
+        look.wink = false;
+        draw();
+      }, 650);
+      // La bulle, pas plus d'une fois toutes les 30 s (on copie souvent).
+      if (Date.now() - lastCopySay > 30_000) {
+        lastCopySay = Date.now();
+        say(kind === "image" ? "Image copiée !" : "Copié !", 1800);
+      }
     },
     downloaded: (name: string) => {
       jump();

@@ -1304,6 +1304,7 @@ function mascotSync2() {
     iphone: !!(iphone?.on && iphone.client),
     focus: !!status?.focus,
     accessories: batteries.map((b) => ({ name: b.name, level: b.level })),
+    isDay: barWeather ? barWeather.isDay : null,
   });
 }
 
@@ -1539,6 +1540,15 @@ async function main() {
   void initSysIcons();
 
   await on<string>("sola://download-done", (name) => mascot.downloaded(name));
+  // Copie : clin d'œil de Petit nuage (seul l'instant de la copie compte, jamais son contenu).
+  let lastClipAt = (await api.clipboardList().catch(() => []))[0]?.at ?? 0;
+  await on<{ kind: string; at: number }[]>(EVENTS.clipboard, (items) => {
+    const top = items[0];
+    if (top && top.at > lastClipAt) {
+      lastClipAt = top.at;
+      if (opts.mascot !== false) mascot.copied(top.kind);
+    }
+  });
   // Batteries des casques, manettes… : Petit nuage prévient quand elles sont presque vides.
   await on<DevicesState>(EVENTS.devices, (d) => {
     batteries = d.batteries;
