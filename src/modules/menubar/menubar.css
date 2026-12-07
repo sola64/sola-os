@@ -274,6 +274,9 @@ svg .f {
 .slider-tile {
   padding: 9px 11px 11px;
 }
+.tile.tg.wide {
+  padding: 8px;
+}
 .slider-tile b {
   font-size: 12.5px;
   font-weight: 600;

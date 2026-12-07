@@ -10,6 +10,8 @@ pub mod appearance;
 pub mod pcinfo;
 pub mod keyboard;
 pub mod usbbattery;
+pub mod iphone;
+mod fp_tables;
 #[cfg(windows)]
 pub mod jumplist;
 pub mod quicklook;
@@ -85,4 +87,5 @@ pub fn init(app: &AppHandle) {
     screenshot::start(app);
     appearance::start(app);
     quicklook::sync(crate::config::get(app).quick_look);
+    iphone::init(app);
 }

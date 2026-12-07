@@ -44,6 +44,7 @@ export default defineConfig({
         lock: resolve(root, "lock/index.html"),
         album: resolve(root, "album/index.html"),
         glow: resolve(root, "glow/index.html"),
+        iphone: resolve(root, "iphone/index.html"),
       },
     },
   },

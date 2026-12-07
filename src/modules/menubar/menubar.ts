@@ -636,6 +636,7 @@ async function toggleCC() {
   if (b != null) setRange($("bright") as HTMLInputElement, b);
   status = await invoke<Status>("status_get");
   night = await invoke<boolean | null>("night_light_get").catch(() => null);
+  iphone = await invoke<IphoneState>("iphone_get").catch(() => null);
   renderStatus();
   renderCC();
   sendRects();
@@ -665,6 +666,7 @@ function renderCC() {
   $("focus-ico").innerHTML = icon(fm?.icon ?? "moon-fill");
   setToggle("t-dark", s?.dark ?? true, "");
   setToggle("t-night", night, "");
+  setToggle("t-iphone", iphone?.on ?? false, !iphone?.on ? "Désactivée" : iphone.client ? `${iphone.client} · en cours` : `Prêt : « ${iphone.name} »`);
   if (detail) renderDetail();
   const vi = $("volume") as HTMLInputElement;
   if (document.activeElement !== vi) setRange(vi, volume.muted ? 0 : volume.level * 100);
@@ -712,6 +714,24 @@ $("t-night").addEventListener("click", async () => {
     closeAll();
     void invoke("launcher_open", { target: "ms-settings:nightlight" });
   }
+});
+
+// Recopie de l'iPhone : Sola devient un récepteur AirPlay (comme une Apple TV).
+interface IphoneState { on: boolean; client: string | null; name: string }
+let iphone: IphoneState | null = null;
+$("t-iphone").addEventListener("click", async () => {
+  const want = !iphone?.on;
+  try {
+    await invoke("iphone_set", { on: want });
+    iphone = await invoke<IphoneState>("iphone_get");
+  } catch (e) {
+    alert(String(e));
+  }
+  renderCC();
+});
+void on<IphoneState>("iphone://state", (s) => {
+  iphone = s;
+  renderCC();
 });
 
 // ---------------------------------------------------------------- détail Wi-Fi / Bluetooth

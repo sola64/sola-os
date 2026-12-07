@@ -1546,3 +1546,26 @@ pub async fn dock_jumplist_open(target: serde_json::Value, program: Option<Strin
         Ok(())
     }
 }
+
+// ---------- Recopie de l'iPhone (récepteur AirPlay) ----------
+
+#[tauri::command]
+pub fn iphone_get() -> crate::services::iphone::IphoneState {
+    crate::services::iphone::state()
+}
+
+#[tauri::command]
+pub async fn iphone_set(on: bool) -> Result<(), String> {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || crate::services::iphone::set(&app, on)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn iphone_attach(channel: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>) {
+    crate::services::iphone::attach(channel);
+}
+
+#[tauri::command]
+pub fn iphone_disconnect() {
+    crate::services::iphone::disconnect(&crate::modules::screens::app());
+}

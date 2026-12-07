@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Recopie de l'iPhone</title>
+    <script type="module" src="./iphone.ts"></script>
+  </head>
+  <body>
+    <div class="win" id="win">
+      <header class="bar" data-tauri-drag-region>
+        <div class="lights">
+          <button class="l close" id="close" aria-label="Arrêter la recopie"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg></button>
+          <span class="l off"></span>
+          <span class="l off"></span>
+        </div>
+        <b id="title" data-tauri-drag-region>iPhone</b>
+      </header>
+      <div class="screen" id="screen">
+        <canvas id="video"></canvas>
+        <div class="wait" id="wait">
+          <div class="spin"></div>
+          <p>Connexion à l'iPhone…</p>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

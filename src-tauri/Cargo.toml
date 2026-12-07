@@ -10,6 +10,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "protocol-asset"] }
@@ -25,6 +26,14 @@ png = "0.18.1"
 drag = "2.1.1"
 ureq = { version = "2", features = ["native-certs"] }
 tauri-plugin-updater = "2"
+# Recopie de l'iPhone (récepteur AirPlay)
+plist = "1"
+sha2 = "0.10"
+aes = "0.8"
+ctr = "0.9"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader"] }
@@ -44,6 +53,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Memory",
   "Win32_System_Ole",
   "Win32_UI_Shell",
+  "Win32_NetworkManagement_Dns",
   "Web_Http",
   "Web_Http_Headers",
   "Media_Ocr",
