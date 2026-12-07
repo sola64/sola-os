@@ -42,6 +42,7 @@ function add(b: Banner) {
   const card = document.createElement("div");
   card.className = "card";
   card.dataset.id = b.id;
+  card.dataset.born = String(Date.now());
   const pic = document.createElement("div");
   pic.className = "pic";
   if (b.image) pic.style.backgroundImage = `url("${b.image}")`;
@@ -128,6 +129,18 @@ function add(b: Banner) {
   x.addEventListener("click", () => dismiss(card));
   relayout();
 }
+
+// Filet de sécurité : une carte oubliée (survol jamais terminé, minuterie perdue) part quand même.
+window.setInterval(() => {
+  for (const c of stack.querySelectorAll<HTMLElement>(".card:not(.out)")) {
+    if (Date.now() - Number(c.dataset.born) > LIFE + 6000 && !c.matches(":hover")) dismiss(c);
+  }
+}, 2000);
+// Fenêtre cachée par Sola (filet de sécurité côté Rust) : on repart d'une pile vide.
+void on("banner://clear", () => {
+  stack.replaceChildren();
+  lastH = 0;
+});
 
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 void on<Banner>("banner://push", add);

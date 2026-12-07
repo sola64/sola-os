@@ -5,10 +5,12 @@
 //! et ne prend jamais le focus.
 
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 pub const PUSH_EVENT: &str = "banner://push";
+pub const CLEAR_EVENT: &str = "banner://clear";
 const WIDTH: f64 = 372.0;
 
 #[derive(Serialize, Clone, Debug)]
@@ -29,6 +31,39 @@ fn label() -> String {
     super::window_label("banner")
 }
 
+static LAST_PUSH: AtomicU64 = AtomicU64::new(0);
+static WATCH: AtomicBool = AtomicBool::new(false);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Filet de sécurité : une bannière dure quelques secondes. Si la fenêtre est encore affichée longtemps
+/// après la dernière (page bloquée, survol jamais terminé…), elle ne doit pas rester posée, invisible,
+/// sur les boutons des fenêtres en haut à droite : on la cache et on vide la page.
+fn watchdog() {
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        if now_ms().saturating_sub(LAST_PUSH.load(Ordering::SeqCst)) < 20_000 {
+            continue;
+        }
+        let app = super::screens::app();
+        super::screens::on_main(app, |app| {
+            let Some(win) = app.get_webview_window(&label()) else { return };
+            if !win.is_visible().unwrap_or(false) || cursor_inside(&win) {
+                return;
+            }
+            let _ = win.hide();
+            let _ = app.emit_to(label().as_str(), CLEAR_EVENT, ());
+        });
+    }
+}
+
+fn cursor_inside(win: &tauri::WebviewWindow) -> bool {
+    let (Ok(c), Ok(p), Ok(s)) = (win.cursor_position(), win.outer_position(), win.outer_size()) else { return false };
+    c.x >= p.x as f64 && c.y >= p.y as f64 && c.x < (p.x + s.width as i32) as f64 && c.y < (p.y + s.height as i32) as f64
+}
+
 pub fn take_pending() -> Vec<Banner> {
     std::mem::take(&mut *PENDING.lock().unwrap())
 }
@@ -43,6 +78,10 @@ pub fn wanted(app: &AppHandle) -> bool {
 }
 
 pub fn push(app: &AppHandle, b: Banner) {
+    LAST_PUSH.store(now_ms(), Ordering::SeqCst);
+    if !WATCH.swap(true, Ordering::SeqCst) {
+        std::thread::spawn(watchdog);
+    }
     // Écran verrouillé (rideau Sola) : rien ne s'affiche par-dessus, comme sur Mac (confidentialité).
     if super::lockscreen::active() {
         return;
