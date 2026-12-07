@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::modules::island::{self, Activity};
 
@@ -100,10 +100,12 @@ pub fn start(app: &AppHandle) {
                         .collect();
                     if let Some(f) = done.first() {
                         let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                        let mut a = activity("live-done", "Téléchargé".into(), name, "download", None, None);
+                        let mut a = activity("live-done", "Téléchargé".into(), name.clone(), "download", None, None);
                         a.kind = "device".into(); // petite bannière qui s'en va seule
                         a.duration_ms = Some(3500);
                         island::push_activity(app, a);
+                        // Petit nuage le dit aussi.
+                        let _ = app.emit("sola://download-done", name);
                     }
                 }
             } else {

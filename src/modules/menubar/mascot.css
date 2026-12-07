@@ -354,3 +354,98 @@
   image-rendering: pixelated;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
 }
+
+/* Saisons : petits pétales (printemps), soleil (été), feuilles (automne), flocons (hiver). */
+.m-season {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 30px;
+  height: 28px;
+  pointer-events: none;
+  overflow: hidden;
+}
+.m-season i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  animation: m-season-fall 6s linear infinite;
+}
+.m-season i:nth-child(1) { left: 4px; }
+.m-season i:nth-child(2) { left: 14px; animation-delay: 2s; }
+.m-season i:nth-child(3) { left: 24px; animation-delay: 4s; }
+.m-season[data-season="spring"] i { background: #ffb3c4; border-radius: 1px 0; }
+.m-season[data-season="autumn"] i { background: #e8792b; width: 3px; border-radius: 0 2px; }
+.m-season[data-season="autumn"] i:nth-child(2) { background: #c9472a; }
+.m-season[data-season="winter"] i { background: #ffffff; border-radius: 50%; }
+@keyframes m-season-fall {
+  0% {
+    transform: translate(0, 0) rotate(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-6px, 30px) rotate(200deg);
+    opacity: 0;
+  }
+}
+.m-season[data-season="summer"] i {
+  display: none;
+}
+.m-season[data-season="summer"]::before {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffd23f;
+  box-shadow: 0 0 4px 1px rgba(255, 210, 63, 0.7);
+  animation: m-pulse 3s ease-in-out infinite;
+}
+/* Pas de saison par-dessus la pluie ou la neige de la météo, ni quand il dort. */
+.m-fx[data-fx="rain"] ~ .m-season,
+.m-fx[data-fx="snow"] ~ .m-season,
+.item.mascot[data-mood="sleep"] .m-season {
+  display: none;
+}
+/* « Tu tapes vite ! » : il applaudit (petits bonds), puis transpire si ça dure. */
+.item.mascot.clap .m-cloud {
+  animation: m-clap 1s steps(2) 2;
+}
+@keyframes m-clap {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.1, 0.92);
+  }
+}
+.item.mascot.sweat .m-cloud::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: 2px;
+  width: 2px;
+  height: 3px;
+  border-radius: 50% 50% 50% 50% / 30% 30% 70% 70%;
+  background: #7fc4ff;
+  animation: m-drop 1.2s linear infinite;
+}
+/* Au revoir : il fait coucou en se balançant. */
+.item.mascot.wave .m-cloud {
+  animation: m-wave 0.5s ease-in-out 3;
+}
+@keyframes m-wave {
+  25% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(12deg);
+  }
+}

@@ -11,6 +11,7 @@ pub mod pcinfo;
 pub mod keyboard;
 pub mod usbbattery;
 pub mod iphone;
+pub mod typing;
 pub mod iphone_audio;
 pub mod desktops;
 mod fp_tables;
@@ -82,6 +83,7 @@ pub fn init(app: &AppHandle) {
     status::start(app);
     notifications::start(app);
     winevents::start();
+    typing::start();
     updates::start();
     resume::start();
     live::start(app);

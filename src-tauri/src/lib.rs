@@ -200,6 +200,7 @@ pub fn run() {
             commands::shelf_list,
             commands::shelf_add,
             commands::idle_seconds,
+            commands::keys_typed,
             commands::shelf_remove,
             commands::shelf_clear,
             commands::shelf_open,

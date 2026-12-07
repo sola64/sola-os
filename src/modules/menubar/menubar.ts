@@ -9,7 +9,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { dur, initTheme } from "../../core/theme";
 import { hydrateIcons, icon } from "../../core/icons";
 import { describe } from "../island/panels";
-import type { CalendarEvent, Weather } from "../../core/api";
+import type { CalendarEvent, DevicesState, Weather } from "../../core/api";
 
 hydrateIcons();
 
@@ -245,7 +245,12 @@ async function openMenu(kind: string, anchor: HTMLElement, items: Item[]) {
 const open = (target: string) => void invoke("launcher_open", { target }).catch(() => {});
 
 function confirmPower(action: string, question: string) {
-  if (confirm(question)) void invoke("power_action", { action });
+  if (!confirm(question)) return;
+  // Petit nuage dit au revoir, puis on y va.
+  if (opts.mascot !== false) {
+    mascot.goodbye(action);
+    window.setTimeout(() => void invoke("power_action", { action }), 1600);
+  } else void invoke("power_action", { action });
 }
 
 $("logo").addEventListener("click", (e) =>
@@ -1298,6 +1303,7 @@ function mascotSync2() {
     volume,
     iphone: !!(iphone?.on && iphone.client),
     focus: !!status?.focus,
+    accessories: batteries.map((b) => ({ name: b.name, level: b.level })),
   });
 }
 
@@ -1532,6 +1538,14 @@ async function main() {
   void initWxEv();
   void initSysIcons();
 
+  await on<string>("sola://download-done", (name) => mascot.downloaded(name));
+  // Batteries des casques, manettes… : Petit nuage prévient quand elles sont presque vides.
+  await on<DevicesState>(EVENTS.devices, (d) => {
+    batteries = d.batteries;
+    mascotSync();
+  });
+  batteries = (await api.devicesState().catch(() => null))?.batteries ?? batteries;
+  mascotSync();
   await on<CenterItem[]>("sola://notif-center", (l) => {
     // Nouvelles notifications : Petit nuage les annonce (la première liste sert de point de départ).
     const top = l.reduce((m, n) => Math.max(m, n.id), 0);

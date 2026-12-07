@@ -325,6 +325,12 @@ pub async fn shelf_add(paths: Vec<String>) -> usize {
     tauri::async_runtime::spawn_blocking(move || shelf::add(app, &paths, "drop")).await.unwrap_or(0)
 }
 
+/// Nombre de touches enfoncées depuis le démarrage (Petit nuage : « Tu tapes vite ! »).
+#[tauri::command]
+pub fn keys_typed() -> u64 {
+    crate::services::typing::count()
+}
+
 /// Secondes sans clavier ni souris.
 #[tauri::command]
 pub fn idle_seconds() -> u64 {

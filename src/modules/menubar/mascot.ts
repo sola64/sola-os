@@ -186,6 +186,8 @@ export interface MascotInput {
   iphone: boolean;
   /** Mode Concentration : il ne parle pas des notifications. */
   focus: boolean;
+  /** Batteries des casques, manettes, souris… (0 à 100). */
+  accessories: { name: string; level: number }[];
 }
 
 export interface Mascot {
@@ -205,6 +207,10 @@ export interface Mascot {
   swallowed: (n: number) => void;
   /** Nombre de jours passés ensemble. */
   age: () => number;
+  /** Le PC va s'éteindre, redémarrer, se mettre en veille ou fermer la session : il dit au revoir. */
+  goodbye: (kind: string) => void;
+  /** Un téléchargement vient de se terminer. */
+  downloaded: (name: string) => void;
 }
 
 const TIMER_KEY = "mascot-timer-end";
@@ -239,7 +245,16 @@ export function initMascot(btn: HTMLElement): Mascot {
   const timerEl = document.createElement("span");
   timerEl.className = "m-timer";
   btn.append(timerEl);
-  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null, volume: null, iphone: false, focus: false };
+  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null, volume: null, iphone: false, focus: false, accessories: [] };
+  const lowAcc = new Set<string>();
+  let typedBefore = -1;
+  let fastFor = 0;
+  let lastClap = 0;
+  // Saison (météorologique) : petits pétales, soleil, feuilles ou flocons autour de lui.
+  const seasonEl = document.createElement("span");
+  seasonEl.className = "m-season";
+  seasonEl.innerHTML = "<i></i><i></i><i></i>";
+  btn.append(seasonEl);
   const look: Look = { x: 0, petted: false, wear: "", ears: false, game: false, phone: false, extras: [], day: "" };
   let cfg: MascotConfig = { notifs: true, songs: true, sneeze: true, idle: true, daypart: true, size: "m", color: "white", birthday: "" };
   let lastSong = "";
@@ -320,6 +335,16 @@ export function initMascot(btn: HTMLElement): Mascot {
     look.day = !cfg.daypart ? "" : hr >= 6 && hr < 10 ? "morning" : hr >= 20 && hr < 23 ? "evening" : "";
     btn.dataset.day = cfg.daypart && hr >= 14 && hr < 18 ? "pm" : look.day;
     btn.dataset.size = cfg.size;
+    const mo = nowD.getMonth() + 1;
+    seasonEl.dataset.season = mo <= 2 || mo === 12 ? "winter" : mo <= 5 ? "spring" : mo <= 8 ? "summer" : "autumn";
+    // Batteries des accessoires : une fois sous 10 %, de nouveau après une recharge (au-dessus de 20 %).
+    for (const a of input.accessories) {
+      if (a.level <= 10 && !lowAcc.has(a.name)) {
+        lowAcc.add(a.name);
+        jump();
+        say(`${a.name.length > 22 ? `${a.name.slice(0, 21)}…` : a.name} : ${a.level} % !`, 6000);
+      } else if (a.level > 20) lowAcc.delete(a.name);
+    }
     // Anniversaire : une fois dans la journée.
     if (hatOf(nowD) !== "party" && hat === "party" && localStorage.getItem("mascot-bday") !== nowD.toDateString()) {
       localStorage.setItem("mascot-bday", nowD.toDateString());
@@ -445,6 +470,34 @@ export function initMascot(btn: HTMLElement): Mascot {
       say("Oh ! Te revoilà !", 3000);
     }
   }, 15_000);
+
+  // Il applaudit quand tu tapes vite (plus de 6 touches par seconde pendant 6 s), et transpire si ça dure.
+  window.setInterval(async () => {
+    const n = await invoke<number>("keys_typed").catch(() => -1);
+    if (n < 0) return;
+    const rate = typedBefore < 0 ? 0 : (n - typedBefore) / 2;
+    typedBefore = n;
+    fastFor = rate >= 6 ? fastFor + 2 : 0;
+    btn.classList.toggle("sweat", fastFor >= 40);
+    if (fastFor === 6 && Date.now() - lastClap > 10 * 60_000) {
+      lastClap = Date.now();
+      btn.classList.remove("clap");
+      void btn.offsetWidth;
+      btn.classList.add("clap");
+      say("Tu tapes vite !", 3000);
+    }
+  }, 2000);
+
+  // Retour de veille : l'horloge a sauté de plusieurs minutes d'un coup.
+  let beat = Date.now();
+  window.setInterval(() => {
+    const now = Date.now();
+    if (now - beat > 3 * 60_000) {
+      jump();
+      say("Re-bonjour !", 3000);
+    }
+    beat = now;
+  }, 10_000);
 
   // Atchoum ! de temps en temps (entre 25 et 45 min), sauf quand il dort.
   const sneeze = () => {
@@ -599,5 +652,17 @@ export function initMascot(btn: HTMLElement): Mascot {
       say(n > 1 ? `Miam ! ${n} fichiers sur l'étagère` : n === 1 ? "Miam ! Rangé sur l'étagère" : "Déjà sur l'étagère", 3500);
     },
     age: () => ageState.days,
+    goodbye: (kind: string) => {
+      btn.classList.remove("wave");
+      void btn.offsetWidth;
+      btn.classList.add("wave");
+      const bye: Record<string, string> = { sleep: "Bonne nuit !", restart: "À tout de suite !", logout: "Au revoir !" };
+      bubble.textContent = bye[kind] ?? "À bientôt !";
+      btn.classList.add("talk"); // même pendant un jeu : c'est le dernier mot
+    },
+    downloaded: (name: string) => {
+      jump();
+      say(`Téléchargé : ${name.length > 28 ? `${name.slice(0, 27)}…` : name}`, 4500);
+    },
   };
 }
