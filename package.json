@@ -1,7 +1,7 @@
 {
   "name": "sola-os",
   "private": true,
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "Sola OS — surcouche de bureau pour Windows 11",
   "type": "module",
   "scripts": {
