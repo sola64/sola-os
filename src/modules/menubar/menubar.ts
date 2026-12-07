@@ -4,6 +4,7 @@ import "./menubar.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type MusicState } from "../../core/api";
 import { initMascot } from "./mascot";
+import { artColor } from "../../core/artcolor";
 import { dur, initTheme } from "../../core/theme";
 import { hydrateIcons, icon } from "../../core/icons";
 import { describe } from "../island/panels";
@@ -1215,6 +1216,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Pochette du lecteur (ou une note de musique quand il n'y en a pas). */
 function setArt(url: string | null) {
+  void (url ? artColor(url) : Promise.resolve(null)).then((tint) => mascot.feed({ tint })).catch(() => {});
   const el = $("np-art");
   el.style.backgroundImage = url ? `url('${url}')` : "none";
   el.classList.toggle("empty", !url);

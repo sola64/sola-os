@@ -214,3 +214,26 @@
   left: auto;
   right: -4px;
 }
+
+/* Caresse (survol) : il se tasse de plaisir, un petit cœur monte. */
+.item.mascot.petted .m-cloud {
+  animation: m-purr 0.9s ease-in-out infinite;
+}
+@keyframes m-purr {
+  50% {
+    transform: scale(1.06, 0.94) translateY(0.5px);
+  }
+}
+.item.mascot.petted::after {
+  content: "♥";
+  position: absolute;
+  top: -1px;
+  right: 2px;
+  font-size: 8px;
+  color: #ff6f91;
+  pointer-events: none;
+  animation: m-rise 1.4s ease-out infinite;
+}
+.m-cloud svg rect {
+  transition: fill 600ms ease;
+}

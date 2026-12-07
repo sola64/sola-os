@@ -57,7 +57,18 @@ const CLOUD = [
   "..#############..",
 ];
 
-function svg(mood: Mood, blink: boolean, hat: Hat) {
+interface Look {
+  /** Regard : -1 à gauche, 0 au centre, 1 à droite (suit la souris). */
+  x: number;
+  /** Caressé (survol) : yeux fermés de plaisir, joues roses. */
+  petted: boolean;
+  /** Accessoire selon la température. */
+  wear: "" | "sunglasses" | "scarf";
+}
+
+const px = (x: number, y: number, fill: string) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}"/>`;
+
+function svg(mood: Mood, blink: boolean, hat: Hat, look: Look) {
   const W = 17, H = CLOUD.length;
   const top = hat ? 4 : 0; // place pour l'accessoire au-dessus du nuage
   let rects = "";
@@ -65,23 +76,33 @@ function svg(mood: Mood, blink: boolean, hat: Hat) {
     [...row].forEach((c, x) => {
       let fill = "";
       if (c === "#") fill = "var(--m-line)";
-      else if (c === "o") fill = "var(--m-fill)";
-      else if (c === "b") fill = mood === "sleep" ? "var(--m-fill)" : "var(--m-cheek)";
-      else if (c === "e") {
-        // Yeux : ouverts, fermés (clignement, sommeil) ou inquiets.
-        const closed = blink || mood === "sleep";
-        fill = closed ? (y === 5 ? "var(--m-line)" : "var(--m-fill)") : "var(--m-line)";
-        if (mood === "worried" && y === 4) fill = "var(--m-fill)";
-      } else if (c === "m") {
-        // Bouche : sourire, petite bouche ouverte (musique), triste.
+      else if (c === "o" || c === "e") fill = "var(--m-fill)";
+      else if (c === "b") fill = mood === "sleep" ? "var(--m-fill)" : look.petted ? "#ff8fab" : "var(--m-cheek)";
+      else if (c === "m") {
+        // Bouche : sourire (cachée quand il est triste ou inquiet, voir plus bas).
         fill = mood === "sad" || mood === "worried" ? "var(--m-fill)" : "var(--m-line)";
       }
-      if (fill) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}"/>`;
+      if (fill) rects += px(x, y, fill);
     });
   });
+  // Yeux : ouverts (et qui regardent vers la souris), fermés (clignement, sommeil, caresse) ou inquiets.
+  const closed = blink || mood === "sleep" || look.petted;
+  const dx = closed ? 0 : look.x;
+  for (const ex of [5, 11]) {
+    if (closed || mood === "worried") rects += px(ex + dx, 5, "var(--m-line)");
+    else rects += px(ex + dx, 4, "var(--m-line)") + px(ex + dx, 5, "var(--m-line)");
+  }
   // Bouche triste : petit arc inversé.
-  if (mood === "sad" || mood === "worried") rects += `<rect x="6" y="8" width="1" height="1" fill="var(--m-line)"/><rect x="7" y="7" width="3" height="1" fill="var(--m-line)"/><rect x="10" y="8" width="1" height="1" fill="var(--m-line)"/>`;
-  if (hat) for (const [x, y, c] of HATS[hat]) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`;
+  if (mood === "sad" || mood === "worried") rects += px(6, 8, "var(--m-line)") + px(7, 7, "var(--m-line)") + px(8, 7, "var(--m-line)") + px(9, 7, "var(--m-line)") + px(10, 8, "var(--m-line)");
+  // Lunettes de soleil (chaud) ou écharpe (froid).
+  if (look.wear === "sunglasses" && mood !== "sleep") {
+    for (const x of [4, 5, 6, 10, 11, 12]) rects += px(x, 4, "#15151c") + px(x, 5, "#15151c");
+    rects += px(7, 4, "#15151c") + px(8, 4, "#15151c") + px(9, 4, "#15151c") + px(5, 4, "#5b6b8c") + px(11, 4, "#5b6b8c");
+  } else if (look.wear === "scarf") {
+    for (let x = 2; x <= 14; x++) rects += px(x, 8, x % 3 === 0 ? "#b8202d" : "#e0313f");
+    rects += px(11, 9, "#e0313f") + px(12, 9, "#b8202d");
+  }
+  if (hat) for (const [x, y, c] of HATS[hat]) rects += px(x, y, c);
   return `<svg viewBox="0 ${-top} ${W} ${H + top}" shape-rendering="crispEdges">${rects}</svg>`;
 }
 
@@ -92,6 +113,8 @@ export interface MascotInput {
   battery: { percent: number; charging: boolean } | null;
   online: boolean;
   events: { title: string; start: number; allDay: boolean }[];
+  /** Couleur de la pochette du morceau en cours (le nuage s'en teinte pendant la musique). */
+  tint: string | null;
 }
 
 export interface Mascot {
@@ -133,7 +156,9 @@ export function initMascot(btn: HTMLElement): Mascot {
   const timerEl = document.createElement("span");
   timerEl.className = "m-timer";
   btn.append(timerEl);
-  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [] };
+  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null };
+  const look: Look = { x: 0, petted: false, wear: "" };
+  let lookTimer = 0;
   let hat: Hat = hatOf(new Date());
   let wasCharging: boolean | null = null;
   let saidFull = false;
@@ -147,7 +172,7 @@ export function initMascot(btn: HTMLElement): Mascot {
   let warnedNet = false;
 
   const draw = () => {
-    cloud.innerHTML = svg(mood, blink, hat);
+    cloud.innerHTML = svg(mood, blink, hat, look);
     btn.dataset.mood = mood;
     btn.classList.toggle("hat", !!hat);
   };
@@ -181,6 +206,10 @@ export function initMascot(btn: HTMLElement): Mascot {
     const rain = (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
     const snow = (c >= 71 && c <= 77) || c === 85 || c === 86;
     hat = hatOf(new Date());
+    look.wear = input.temp == null ? "" : input.temp >= 30 ? "sunglasses" : input.temp <= 0 ? "scarf" : "";
+    // Pendant la musique, le nuage prend (doucement) la couleur de la pochette.
+    if (mood === "music" && input.tint) btn.style.setProperty("--m-fill", `color-mix(in srgb, ${input.tint} 35%, #ffffff)`);
+    else btn.style.removeProperty("--m-fill");
     const charging = !!input.battery?.charging;
     setFx(mood === "sleep" ? "zzz" : rain ? "rain" : snow ? "snow" : charging && input.battery!.percent < 100 ? "bolt" : hat === "party" ? "confetti" : mood === "music" ? "note" : "");
     draw();
@@ -236,6 +265,35 @@ export function initMascot(btn: HTMLElement): Mascot {
     }
   };
   window.setInterval(() => { hello(); update(); }, 30_000);
+
+  // Le regard suit la souris quand elle passe dans la barre ; il revient au centre ensuite.
+  document.addEventListener("mousemove", (e) => {
+    if (look.petted) return;
+    const r = cloud.getBoundingClientRect();
+    const d = e.clientX - (r.left + r.width / 2);
+    const x = d < -24 ? -1 : d > 24 ? 1 : 0;
+    clearTimeout(lookTimer);
+    lookTimer = window.setTimeout(() => {
+      look.x = 0;
+      draw();
+    }, 1800);
+    if (x !== look.x) {
+      look.x = x;
+      draw();
+    }
+  });
+  // Survol : il se laisse caresser (yeux fermés, joues roses, petit cœur).
+  btn.addEventListener("mouseenter", () => {
+    look.petted = true;
+    look.x = 0;
+    btn.classList.add("petted");
+    draw();
+  });
+  btn.addEventListener("mouseleave", () => {
+    look.petted = false;
+    btn.classList.remove("petted");
+    draw();
+  });
 
   // Minuteur : temps restant à côté du nuage, carillon et bulle à la fin.
   const renderTimer = () => {
