@@ -317,6 +317,20 @@ pub async fn clipboard_clear() {
 
 // ---------- étagère ----------
 
+/// Fichiers déposés sur Petit nuage : ils vont sur l'étagère.
+#[tauri::command]
+pub async fn shelf_add(paths: Vec<String>) -> usize {
+    let app = crate::modules::screens::app();
+    let paths: Vec<std::path::PathBuf> = paths.into_iter().map(std::path::PathBuf::from).collect();
+    tauri::async_runtime::spawn_blocking(move || shelf::add(app, &paths, "drop")).await.unwrap_or(0)
+}
+
+/// Secondes sans clavier ni souris.
+#[tauri::command]
+pub fn idle_seconds() -> u64 {
+    crate::modules::screensaver::idle_secs()
+}
+
 #[tauri::command]
 pub async fn shelf_list() -> Vec<shelf::ShelfItem> {
     let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal

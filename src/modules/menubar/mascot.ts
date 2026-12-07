@@ -2,11 +2,24 @@
 // Humeurs : flotte et cligne des yeux ; danse avec la musique ; pluie ou neige selon la météo ;
 // dort la nuit ; s'inquiète si la batterie est faible ou si le réseau est perdu ; « Bonjour ! » le matin.
 // Accessoires de saison (bonnet de Noël, citrouille, chapeau de fête), éclair pendant la charge,
-// minuteur (clic droit) et rappels des rendez-vous du calendrier.
+// minuteur (clic droit) et rappels des rendez-vous du calendrier. S'endort quand on s'absente,
+// se bouche les oreilles si le son est à fond, manette pendant les jeux, téléphone pendant la recopie de
+// l'iPhone, annonce les notifications, éternue, arc-en-ciel après la pluie, avale les fichiers déposés
+// (étagère) et gagne des accessoires au fil des jours.
 import "./mascot.css";
+import { invoke } from "@tauri-apps/api/core";
 
 type Mood = "idle" | "music" | "sleep" | "worried" | "sad";
-type Fx = "" | "rain" | "snow" | "note" | "zzz" | "bolt" | "confetti";
+type Fx = "" | "rain" | "snow" | "note" | "zzz" | "bolt" | "confetti" | "rainbow";
+type Extra = "flower" | "bow" | "star" | "crown";
+/** Accessoires gagnés au fil des jours d'utilisation. */
+const GROWTH: [number, Extra, string][] = [
+  [3, "flower", "une fleur"],
+  [7, "bow", "un nœud papillon"],
+  [14, "star", "une étoile"],
+  [30, "crown", "une couronne"],
+];
+const AGE_KEY = "mascot-age";
 type Hat = "" | "santa" | "pumpkin" | "party";
 
 /** Accessoire du jour : Noël (1er au 26 décembre), Halloween (25 au 31 octobre), Nouvel An (31 décembre, 1er janvier). */
@@ -64,13 +77,21 @@ interface Look {
   petted: boolean;
   /** Accessoire selon la température. */
   wear: "" | "sunglasses" | "scarf";
+  /** Son à fond : il se bouche les oreilles. */
+  ears: boolean;
+  /** Jeu en plein écran : manette. */
+  game: boolean;
+  /** Recopie de l'iPhone : petit téléphone. */
+  phone: boolean;
+  extras: Extra[];
 }
 
 const px = (x: number, y: number, fill: string) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}"/>`;
 
 function svg(mood: Mood, blink: boolean, hat: Hat, look: Look) {
   const W = 17, H = CLOUD.length;
-  const top = hat ? 4 : 0; // place pour l'accessoire au-dessus du nuage
+  const crown = look.extras.includes("crown") && !hat;
+  const top = hat || crown ? 4 : 0; // place pour l'accessoire au-dessus du nuage
   let rects = "";
   CLOUD.forEach((row, y) => {
     [...row].forEach((c, x) => {
@@ -86,7 +107,7 @@ function svg(mood: Mood, blink: boolean, hat: Hat, look: Look) {
     });
   });
   // Yeux : ouverts (et qui regardent vers la souris), fermés (clignement, sommeil, caresse) ou inquiets.
-  const closed = blink || mood === "sleep" || look.petted;
+  const closed = blink || mood === "sleep" || look.petted || look.ears;
   const dx = closed ? 0 : look.x;
   for (const ex of [5, 11]) {
     if (closed || mood === "worried") rects += px(ex + dx, 5, "var(--m-line)");
@@ -102,6 +123,26 @@ function svg(mood: Mood, blink: boolean, hat: Hat, look: Look) {
     for (let x = 2; x <= 14; x++) rects += px(x, 8, x % 3 === 0 ? "#b8202d" : "#e0313f");
     rects += px(11, 9, "#e0313f") + px(12, 9, "#b8202d");
   }
+  // Mains sur les oreilles.
+  if (look.ears) rects += px(0, 3, "var(--m-fill)") + px(0, 4, "var(--m-fill)") + px(16, 3, "var(--m-fill)") + px(16, 4, "var(--m-fill)") + px(1, 2, "var(--m-line)") + px(15, 2, "var(--m-line)");
+  // Téléphone (recopie de l'iPhone), à droite.
+  if (look.phone) {
+    for (let y = 4; y <= 8; y++) rects += px(13, y, "#15151c") + px(15, y, "#15151c");
+    rects += px(14, 4, "#15151c") + px(14, 8, "#15151c") + px(14, 5, "#4fa3ff") + px(14, 6, "#7cc0ff") + px(14, 7, "#4fa3ff");
+  }
+  // Manette (jeu en plein écran), sous le sourire.
+  if (look.game) {
+    for (let x = 5; x <= 11; x++) rects += px(x, 8, "#3a3f4b");
+    rects += px(5, 9, "#3a3f4b") + px(6, 9, "#3a3f4b") + px(10, 9, "#3a3f4b") + px(11, 9, "#3a3f4b") + px(6, 8, "#c9d2e6") + px(10, 8, "#ff5f6d") + px(9, 8, "#5fe08a");
+  }
+  // Accessoires gagnés au fil des jours.
+  if (look.extras.includes("flower")) rects += px(2, 1, "#ffd23f") + px(1, 1, "#ff8fab") + px(3, 1, "#ff8fab") + px(2, 0, "#ff8fab") + px(2, 2, "#ff8fab");
+  if (look.extras.includes("bow") && look.wear !== "scarf" && !look.game) rects += px(7, 8, "#e0313f") + px(8, 8, "#8a1520") + px(9, 8, "#e0313f");
+  if (look.extras.includes("star")) rects += px(15, 1, "#ffd23f") + px(15, 0, "#fff3b0") + px(14, 1, "#fff3b0") + px(16, 1, "#fff3b0") + px(15, 2, "#fff3b0");
+  if (crown) {
+    for (let x = 6; x <= 10; x++) rects += px(x, 0, "#f5c518");
+    rects += px(6, -1, "#f5c518") + px(8, -1, "#f5c518") + px(10, -1, "#f5c518") + px(6, -2, "#f5c518") + px(8, -2, "#f5c518") + px(10, -2, "#f5c518") + px(8, 0, "#e0313f");
+  }
   if (hat) for (const [x, y, c] of HATS[hat]) rects += px(x, y, c);
   return `<svg viewBox="0 ${-top} ${W} ${H + top}" shape-rendering="crispEdges">${rects}</svg>`;
 }
@@ -115,6 +156,11 @@ export interface MascotInput {
   events: { title: string; start: number; allDay: boolean }[];
   /** Couleur de la pochette du morceau en cours (le nuage s'en teinte pendant la musique). */
   tint: string | null;
+  volume: { level: number; muted: boolean } | null;
+  /** Recopie de l'iPhone en cours. */
+  iphone: boolean;
+  /** Mode Concentration : il ne parle pas des notifications. */
+  focus: boolean;
 }
 
 export interface Mascot {
@@ -122,6 +168,14 @@ export interface Mascot {
   /** Minuteur en minutes (0 = annuler). */
   timer: (minutes: number) => void;
   timerRunning: () => boolean;
+  /** Nouvelle notification (il l'annonce, sauf pendant un jeu ou en mode Concentration). */
+  notify: (app: string, title: string) => void;
+  /** Un fichier glisse au-dessus de lui (il ouvre grand la bouche). */
+  dropHover: (on: boolean) => void;
+  /** Fichiers déposés sur lui et rangés sur l'étagère. */
+  swallowed: (n: number) => void;
+  /** Nombre de jours passés ensemble. */
+  age: () => number;
 }
 
 const TIMER_KEY = "mascot-timer-end";
@@ -156,8 +210,22 @@ export function initMascot(btn: HTMLElement): Mascot {
   const timerEl = document.createElement("span");
   timerEl.className = "m-timer";
   btn.append(timerEl);
-  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null };
-  const look: Look = { x: 0, petted: false, wear: "" };
+  let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null, volume: null, iphone: false, focus: false };
+  const look: Look = { x: 0, petted: false, wear: "", ears: false, game: false, phone: false, extras: [] };
+  let idleSleep = false;
+  let wasLoud = false;
+  let wasMuted: boolean | null = null;
+  let wasIphone = false;
+  let wasRain: boolean | null = null;
+  let rainbowUntil = 0;
+  // Âge : jours (différents) où Sola a tourné.
+  const ageState: { days: number; last: string } = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(AGE_KEY) || "") as { days: number; last: string };
+    } catch {
+      return { days: 0, last: "" };
+    }
+  })();
   let lookTimer = 0;
   let hat: Hat = hatOf(new Date());
   let wasCharging: boolean | null = null;
@@ -176,7 +244,9 @@ export function initMascot(btn: HTMLElement): Mascot {
     btn.dataset.mood = mood;
     btn.classList.toggle("hat", !!hat);
   };
+  const gameOn = () => document.documentElement.classList.contains("game-paused");
   const say = (text: string, ms = 4500) => {
+    if (gameOn()) return; // jamais pendant un jeu
     bubble.textContent = text;
     btn.classList.add("talk");
     clearTimeout(bubbleTimer);
@@ -189,6 +259,7 @@ export function initMascot(btn: HTMLElement): Mascot {
       f === "rain" || f === "snow" ? "<i></i><i></i><i></i>"
       : f === "confetti" ? "<i></i><i></i><i></i><i></i><i></i>"
       : f === "bolt" ? '<svg viewBox="0 0 5 8" shape-rendering="crispEdges"><path d="M2 0h3L3 3h2L1 8l1-4H0z" fill="#ffd23f"/></svg>'
+      : f === "rainbow" ? '<svg viewBox="0 0 9 5" shape-rendering="crispEdges"><path d="M2 0h5v1H2zM1 1h1v1H1zM7 1h1v1H7zM0 2h1v3H0zM8 2h1v3H8z" fill="#ff5f6d"/><path d="M2 1h5v1H2zM1 2h1v3H1zM7 2h1v3H7z" fill="#ffd23f"/><path d="M2 2h5v1H2zM2 3h1v2H2zM6 3h1v2H6z" fill="#4fa3ff"/></svg>'
       : f === "note" ? "♪" : f === "zzz" ? "z" : "";
   };
   const jump = () => {
@@ -201,7 +272,12 @@ export function initMascot(btn: HTMLElement): Mascot {
     const h = new Date().getHours();
     const night = h >= 23 || h < 6;
     const lowBat = !!input.battery && !input.battery.charging && input.battery.percent <= 20;
-    mood = !input.online ? "sad" : lowBat ? "worried" : night && !input.playing ? "sleep" : input.playing ? "music" : "idle";
+    mood = !input.online ? "sad" : lowBat ? "worried" : (night || idleSleep) && !input.playing ? "sleep" : input.playing ? "music" : "idle";
+    const loud = !!input.volume && !input.volume.muted && input.volume.level >= 0.95;
+    look.ears = loud && mood !== "sleep";
+    look.game = gameOn();
+    look.phone = input.iphone;
+    look.extras = GROWTH.filter(([d]) => ageState.days >= d).map(([, e]) => e);
     const c = input.weatherCode ?? -1;
     const rain = (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
     const snow = (c >= 71 && c <= 77) || c === 85 || c === 86;
@@ -211,7 +287,13 @@ export function initMascot(btn: HTMLElement): Mascot {
     if (mood === "music" && input.tint) btn.style.setProperty("--m-fill", `color-mix(in srgb, ${input.tint} 35%, #ffffff)`);
     else btn.style.removeProperty("--m-fill");
     const charging = !!input.battery?.charging;
-    setFx(mood === "sleep" ? "zzz" : rain ? "rain" : snow ? "snow" : charging && input.battery!.percent < 100 ? "bolt" : hat === "party" ? "confetti" : mood === "music" ? "note" : "");
+    // Arc-en-ciel pendant une minute et demie quand la pluie s'arrête.
+    if (wasRain && !rain && !snow) {
+      rainbowUntil = Date.now() + 90_000;
+      say("Oh, un arc-en-ciel !");
+    }
+    wasRain = rain;
+    setFx(mood === "sleep" ? "zzz" : rain ? "rain" : snow ? "snow" : rainbowUntil > Date.now() ? "rainbow" : charging && input.battery!.percent < 100 ? "bolt" : hat === "party" ? "confetti" : mood === "music" ? "note" : "");
     draw();
     // Charge : merci au branchement, joie quand c'est plein.
     if (input.battery) {
@@ -242,6 +324,19 @@ export function initMascot(btn: HTMLElement): Mascot {
         say(`C'est l'heure : ${t}`, 8000);
       }
     }
+    // Volume : trop fort, ou coupé.
+    if (loud && !wasLoud) say("Trop fort !", 3000);
+    wasLoud = loud;
+    if (input.volume) {
+      if (wasMuted === false && input.volume.muted) say("Chut…", 2500);
+      wasMuted = input.volume.muted;
+    }
+    // Recopie de l'iPhone.
+    if (input.iphone && !wasIphone) {
+      jump();
+      say("Coucou l'iPhone !", 3000);
+    }
+    wasIphone = input.iphone;
     if (lowBat && !warnedBattery) say(`Batterie à ${input.battery!.percent} % !`);
     warnedBattery = lowBat;
     if (!input.online && !warnedNet) say("Plus de réseau…");
@@ -264,7 +359,58 @@ export function initMascot(btn: HTMLElement): Mascot {
       say("Bonjour !");
     }
   };
-  window.setInterval(() => { hello(); update(); }, 30_000);
+  window.setInterval(() => { hello(); grow(); update(); }, 30_000);
+
+  // Il grandit : un jour de plus chaque nouveau jour où Sola tourne ; accessoire gagné aux paliers.
+  const grow = () => {
+    const today = new Date().toDateString();
+    if (ageState.last === today) return;
+    ageState.days += 1;
+    ageState.last = today;
+    localStorage.setItem(AGE_KEY, JSON.stringify(ageState));
+    const won = GROWTH.find(([d]) => d === ageState.days);
+    if (won) {
+      jump();
+      window.setTimeout(() => say(`${ageState.days} jours ensemble : ${won[2]} pour moi !`, 6000), 1500);
+    }
+  };
+  grow();
+
+  // S'endort après 10 min sans clavier ni souris ; se réveille en sursaut au retour.
+  window.setInterval(async () => {
+    const idle = await invoke<number>("idle_seconds").catch(() => 0);
+    if (!idleSleep && idle >= 600) {
+      say("Ouaaah…", 2500);
+      window.setTimeout(() => {
+        idleSleep = true;
+        update();
+      }, 2500);
+    } else if (idleSleep && idle < 20) {
+      idleSleep = false;
+      update();
+      jump();
+      say("Oh ! Te revoilà !", 3000);
+    }
+  }, 15_000);
+
+  // Atchoum ! de temps en temps (entre 25 et 45 min), sauf quand il dort.
+  const sneeze = () => {
+    window.setTimeout(() => {
+      if (mood !== "sleep") {
+        btn.classList.remove("sneeze");
+        void btn.offsetWidth;
+        btn.classList.add("sneeze");
+        say("Atchoum !", 2000);
+      }
+      sneeze();
+    }, (25 + Math.random() * 20) * 60_000);
+  };
+  sneeze();
+
+  // Mode jeu : la classe « game-paused » change sur la page.
+  new MutationObserver(() => {
+    if (look.game !== gameOn()) update();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
   // Le regard suit la souris quand elle passe dans la barre ; il revient au centre ensuite.
   document.addEventListener("mousemove", (e) => {
@@ -355,5 +501,19 @@ export function initMascot(btn: HTMLElement): Mascot {
     },
     timer,
     timerRunning: () => timerEnd > Date.now(),
+    notify: (app: string, title: string) => {
+      if (input.focus || mood === "sleep") return;
+      const t = title.length > 30 ? `${title.slice(0, 29)}…` : title;
+      jump();
+      say(t ? `${app} : ${t}` : app, 5000);
+    },
+    dropHover: (on: boolean) => btn.classList.toggle("hungry", on),
+    swallowed: (n: number) => {
+      btn.classList.remove("hungry", "gulp");
+      void btn.offsetWidth;
+      btn.classList.add("gulp");
+      say(n > 1 ? `Miam ! ${n} fichiers sur l'étagère` : n === 1 ? "Miam ! Rangé sur l'étagère" : "Déjà sur l'étagère", 3500);
+    },
+    age: () => ageState.days,
   };
 }

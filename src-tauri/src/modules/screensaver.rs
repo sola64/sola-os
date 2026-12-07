@@ -53,6 +53,12 @@ pub fn close(app: &AppHandle, _id: &str) {
 
 pub fn on_options(_app: &AppHandle) {}
 
+/// Secondes depuis la dernière action au clavier ou à la souris (Petit nuage s'endort).
+pub fn idle_secs() -> u64 {
+    let (last, now) = input_times();
+    (now.wrapping_sub(last) / 1000) as u64
+}
+
 /// (instant de la dernière saisie, instant actuel), en ms depuis le démarrage de Windows.
 #[cfg(windows)]
 fn input_times() -> (u32, u32) {

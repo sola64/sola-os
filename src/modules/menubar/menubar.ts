@@ -5,6 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type MusicState } from "../../core/api";
 import { initMascot } from "./mascot";
 import { artColor } from "../../core/artcolor";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { dur, initTheme } from "../../core/theme";
 import { hydrateIcons, icon } from "../../core/icons";
 import { describe } from "../island/panels";
@@ -398,6 +399,7 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 interface CenterItem { id: number; app: string; title: string; body: string; at: number; image: string | null; appId?: string }
 let notifs: CenterItem[] = [];
+let lastNotifId = -1;
 
 async function toggleNC() {
   if (openKind === "nc") return closeAll();
@@ -754,6 +756,7 @@ void invoke<IphoneState>("iphone_get")
   .catch(() => {});
 void on<IphoneState>("iphone://state", (s) => {
   iphone = s;
+  mascotSync();
   renderIphoneInd();
   renderCC();
 });
@@ -1189,6 +1192,7 @@ function renderStatus() {
 }
 
 function renderVolume() {
+  mascotSync();
   $("vol").innerHTML = SPEAKER(volume);
   renderCC();
 }
@@ -1232,12 +1236,32 @@ function renderClock() {
 
 // Petit nuage (mascotte) : nourri par la musique, la météo, la batterie et le réseau.
 const mascot = initMascot($("mascot"));
+// Fichiers glissés sur Petit nuage : il les « avale » et les range sur l'étagère.
+void getCurrentWebview()
+  .onDragDropEvent((e) => {
+    const p = e.payload;
+    const over = (pos: { x: number; y: number }) => {
+      const r = $("mascot").getBoundingClientRect();
+      const x = pos.x / window.devicePixelRatio;
+      const y = pos.y / window.devicePixelRatio;
+      return !$("mascot").hidden && x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6;
+    };
+    if (p.type === "over") mascot.dropHover(over(p.position));
+    else if (p.type === "leave") mascot.dropHover(false);
+    else if (p.type === "drop") {
+      if (over(p.position) && p.paths.length) void invoke<number>("shelf_add", { paths: p.paths }).then((n) => mascot.swallowed(n)).catch(() => mascot.dropHover(false));
+      else mascot.dropHover(false);
+    }
+  })
+  .catch(() => {});
 // Clic droit : le minuteur (comme un petit Pomodoro).
 $("mascot").addEventListener("contextmenu", (e) => {
   e.preventDefault();
   e.stopPropagation();
   const running = mascot.timerRunning();
   void openMenu("mascot", $("mascot"), [
+    { head: `Petit nuage · ${mascot.age()} jour${mascot.age() > 1 ? "s" : ""} ensemble` },
+    "sep",
     { head: "Minuteur" },
     ...[5, 15, 25].map((m) => ({ label: `${m} minutes`, run: () => mascot.timer(m) })),
     "sep",
@@ -1261,6 +1285,9 @@ function mascotSync2() {
     battery: status?.battery ? { percent: status.battery.percent, charging: status.battery.charging } : null,
     online: !status || status.net.kind !== "none",
     events: barEvents,
+    volume,
+    iphone: !!(iphone?.on && iphone.client),
+    focus: !!status?.focus,
   });
 }
 
@@ -1496,6 +1523,13 @@ async function main() {
   void initSysIcons();
 
   await on<CenterItem[]>("sola://notif-center", (l) => {
+    // Nouvelles notifications : Petit nuage les annonce (la première liste sert de point de départ).
+    const top = l.reduce((m, n) => Math.max(m, n.id), 0);
+    if (lastNotifId >= 0) {
+      const fresh = l.filter((n) => n.id > lastNotifId).sort((a, b) => b.id - a.id)[0];
+      if (fresh) mascot.notify(fresh.app, fresh.title);
+    }
+    lastNotifId = Math.max(lastNotifId, top);
     notifs = l;
     renderNC();
   });
