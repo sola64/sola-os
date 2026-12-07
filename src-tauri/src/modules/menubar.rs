@@ -55,6 +55,7 @@ pub fn default_options() -> Value {
         "showSeconds": false,
         "showBatteryPercent": true,
         "showWeather": true,
+        "mascot": true,
         "showNextEvent": true,
         "showTrayApps": true
     })

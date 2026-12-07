@@ -860,7 +860,7 @@ function renderLauncher() {
 
 // ---------- Barre des menus ----------
 function renderMenubar() {
-  const m = snap.modules.find((x) => x.id === "menubar") as ModuleInfo<{ allScreens: boolean; reserveSpace: boolean; opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }> | undefined;
+  const m = snap.modules.find((x) => x.id === "menubar") as ModuleInfo<{ allScreens: boolean; reserveSpace: boolean; opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; mascot?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }> | undefined;
   const box = $("menubar-options");
   if (!m) return box.replaceChildren();
   const o = m.options;
@@ -880,6 +880,7 @@ function renderMenubar() {
     row("Afficher les secondes", "", switchEl(o.showSeconds, (v) => set({ showSeconds: v }))),
     row("Pourcentage de batterie", "Sur les PC portables.", switchEl(o.showBatteryPercent, (v) => set({ showBatteryPercent: v }))),
     row("Météo", "La température et le temps qu'il fait, à côté de l'heure.", switchEl(o.showWeather !== false, (v) => set({ showWeather: v }))),
+    row("Petit nuage", "Une mascotte en pixel-art : elle danse avec la musique, se mouille quand il pleut, dort la nuit et te prévient si la batterie ou le réseau lâchent.", switchEl(o.mascot !== false, (v) => set({ mascot: v }))),
     row("Applis en arrière-plan", "Discord, Steam… (les icônes près de l'horloge de Windows), avec la flèche des icônes cachées. Clic : ouvrir · clic droit : menu de l'appli.", switchEl(o.showTrayApps !== false, (v) => set({ showTrayApps: v }))),
     row("Prochain rendez-vous", "Ex. « Réunion · Dans 15 min », quand il commence dans moins de 2 h.", switchEl(o.showNextEvent !== false, (v) => set({ showNextEvent: v }))),
   );

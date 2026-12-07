@@ -3,6 +3,7 @@ import "../../styles/base.css";
 import "./menubar.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { api, EVENTS, on, onModuleOptions, WINDOW_LABEL, type MusicState } from "../../core/api";
+import { initMascot } from "./mascot";
 import { dur, initTheme } from "../../core/theme";
 import { hydrateIcons, icon } from "../../core/icons";
 import { describe } from "../island/panels";
@@ -10,7 +11,7 @@ import type { CalendarEvent, Weather } from "../../core/api";
 
 hydrateIcons();
 
-interface Options { opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }
+interface Options { opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; mascot?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }
 interface Active { name: string; exe: string; hwnd: string }
 interface Status {
   battery: { percent: number; charging: boolean; saver: boolean } | null;
@@ -1125,6 +1126,7 @@ async function openAppMenu(i: number, anchor: HTMLElement) {
 }
 
 function renderStatus() {
+  mascotSync();
   renderFocusInd();
   const s = status;
   const netEl = $("net");
@@ -1150,6 +1152,7 @@ function renderVolume() {
 let islandHasMusic = false;
 
 function renderMusicItem() {
+  mascotSync();
   const el = $("music");
   const show = !!music?.playing && !!(music.title || music.artist) && !islandHasMusic;
   el.hidden = !show;
@@ -1182,8 +1185,30 @@ function renderClock() {
   $("clock").textContent = opts.showDate ? `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}  ${t}` : t;
 }
 
+// Petit nuage (mascotte) : nourri par la musique, la météo, la batterie et le réseau.
+const feedMascot = initMascot($("mascot"));
+function mascotSync() {
+  // Appelée tôt au démarrage : certaines valeurs (météo…) ne sont pas encore déclarées.
+  try {
+    mascotSync2();
+  } catch {
+    /* pas encore prêt */
+  }
+}
+function mascotSync2() {
+  $("mascot").hidden = opts.mascot === false;
+  feedMascot({
+    playing: !!music?.playing,
+    weatherCode: barWeather?.code ?? null,
+    temp: barWeather?.temperature ?? null,
+    battery: status?.battery ? { percent: status.battery.percent, charging: status.battery.charging } : null,
+    online: !status || status.net.kind !== "none",
+  });
+}
+
 function applyOptions(o: Partial<Options>) {
   opts = { ...opts, ...o };
+  mascotSync();
   document.documentElement.style.setProperty("--mb-opacity", String(opts.opacity));
   renderClock();
   renderStatus();
@@ -1334,6 +1359,7 @@ let barWeather: Weather | null = null;
 let barEvents: CalendarEvent[] = [];
 
 function renderWxEv() {
+  mascotSync();
   const wx = $("wx");
   const showWx = opts.showWeather !== false && !!barWeather;
   wx.hidden = !showWx;
