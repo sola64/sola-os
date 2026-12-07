@@ -1229,7 +1229,19 @@ function renderClock() {
 }
 
 // Petit nuage (mascotte) : nourri par la musique, la météo, la batterie et le réseau.
-const feedMascot = initMascot($("mascot"));
+const mascot = initMascot($("mascot"));
+// Clic droit : le minuteur (comme un petit Pomodoro).
+$("mascot").addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const running = mascot.timerRunning();
+  void openMenu("mascot", $("mascot"), [
+    { head: "Minuteur" },
+    ...[5, 15, 25].map((m) => ({ label: `${m} minutes`, run: () => mascot.timer(m) })),
+    "sep",
+    { label: "Arrêter le minuteur", off: !running, run: () => mascot.timer(0) },
+  ]);
+});
 function mascotSync() {
   // Appelée tôt au démarrage : certaines valeurs (météo…) ne sont pas encore déclarées.
   try {
@@ -1240,12 +1252,13 @@ function mascotSync() {
 }
 function mascotSync2() {
   $("mascot").hidden = opts.mascot === false;
-  feedMascot({
+  mascot.feed({
     playing: !!music?.playing,
     weatherCode: barWeather?.code ?? null,
     temp: barWeather?.temperature ?? null,
     battery: status?.battery ? { percent: status.battery.percent, charging: status.battery.charging } : null,
     online: !status || status.net.kind !== "none",
+    events: barEvents,
   });
 }
 
