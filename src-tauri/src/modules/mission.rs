@@ -14,6 +14,10 @@ pub const SHOW_EVENT: &str = "mission://show";
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static HOOKED: AtomicBool = AtomicBool::new(false);
+/// Ajout ou suppression d'un bureau en cours : Windows change de bureau un instant, on ne referme pas.
+pub static BUSY: AtomicBool = AtomicBool::new(false);
+/// Écran de Mission Control (pixels réels : x, y, largeur, hauteur), pour les miniatures des bureaux.
+pub static SCREEN: std::sync::Mutex<(i32, i32, i32, i32)> = std::sync::Mutex::new((0, 0, 1920, 1080));
 
 pub fn default_options() -> Value {
     json!({ "winTab": true })
@@ -44,9 +48,13 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
             .skip_taskbar(true)
             .visible(false)
             .build()?;
+        super::screens::on_all_desktops(&win);
         let handle = app.clone();
         win.on_window_event(move |e| {
             if let tauri::WindowEvent::Focused(false) = e {
+                if BUSY.load(Ordering::SeqCst) {
+                    return;
+                }
                 let _ = handle.emit_to(label().as_str(), "mission://blur", ());
             }
         });
@@ -110,6 +118,7 @@ pub fn toggle(app: &AppHandle) {
     else {
         return;
     };
+    *SCREEN.lock().unwrap() = (mon.position().x, mon.position().y, mon.size().width as i32, mon.size().height as i32);
     let list = windows_on(app, &mon);
     let _ = win.set_size(PhysicalSize::new(mon.size().width, mon.size().height));
     let _ = win.set_position(PhysicalPosition::new(mon.position().x, mon.position().y));

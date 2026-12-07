@@ -11,6 +11,7 @@ pub mod pcinfo;
 pub mod keyboard;
 pub mod usbbattery;
 pub mod iphone;
+pub mod desktops;
 mod fp_tables;
 #[cfg(windows)]
 pub mod jumplist;

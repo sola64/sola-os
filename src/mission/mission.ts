@@ -28,7 +28,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 function layout(list: MW[]): Rect[] {
   const W = window.innerWidth;
   const H = window.innerHeight;
-  const M = { top: 70, side: 60, bottom: 90 };
+  // En haut : la place de la rangée des bureaux ouverte (les aperçus de Windows passent par-dessus la page).
+  const M = { top: 150, side: 60, bottom: 80 };
   const gap = 36;
   const labelH = 34;
   const n = list.length;
@@ -130,11 +131,13 @@ function open(list: MW[]) {
 }
 
 /** Fermeture animée ; avec une fenêtre choisie, elle passe ensuite au premier plan. */
-function close(hwnd?: string) {
+function close(hwnd?: string, after?: () => void) {
   if (!shown) return;
   shown = false;
   root.classList.remove("ready", "open");
-  const finish = () => void invoke(hwnd ? "mission_activate" : "mission_hide", hwnd ? { hwnd } : {});
+  const finish = () => {
+    void invoke(hwnd ? "mission_activate" : "mission_hide", hwnd ? { hwnd } : {}).then(() => after?.());
+  };
   if (!wins.length) return finish();
   animate(1, 0, 300, finish);
 }
@@ -145,6 +148,88 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
+// ---------------------------------------------------------------- bureaux (Spaces)
+
+interface DWin { app: string; icon: string | null; x: number; y: number; w: number; h: number }
+interface Desk { id: string; name: string; wins: DWin[] }
+interface Desks { list: Desk[]; current: number }
+
+const spacesEl = document.getElementById("spaces")!;
+spacesEl.addEventListener("click", (e) => e.stopPropagation());
+let busy = false;
+
+/** Rangée en haut : les noms des bureaux ; au survol, leurs miniatures (fond d'écran + fenêtres) et le « + ». */
+function renderSpaces(d: Desks) {
+  const ratio = window.innerHeight / window.innerWidth;
+  spacesEl.style.setProperty("--th", `${Math.round(150 * ratio)}px`);
+  const items = d.list.map((desk, i) => {
+    const it = document.createElement("div");
+    it.className = "space" + (i === d.current ? " cur" : "");
+    const th = document.createElement("div");
+    th.className = "thumb";
+    for (const w of desk.wins) {
+      const m = document.createElement("div");
+      m.className = "mini";
+      Object.assign(m.style, { left: `${w.x * 100}%`, top: `${w.y * 100}%`, width: `${w.w * 100}%`, height: `${w.h * 100}%` });
+      if (w.icon) {
+        const img = document.createElement("img");
+        setAppIcon(img, w.icon);
+        img.alt = "";
+        m.append(img);
+      }
+      m.title = w.app;
+      th.append(m);
+    }
+    if (d.list.length > 1) {
+      const x = document.createElement("button");
+      x.className = "del";
+      x.title = "Supprimer ce bureau (ses fenêtres passent sur le bureau voisin)";
+      x.innerHTML = '<svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>';
+      x.addEventListener("click", (e) => {
+        e.stopPropagation();
+        void edit(false, i, i === d.current);
+      });
+      th.append(x);
+    }
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = desk.name;
+    it.append(th, name);
+    it.addEventListener("click", () => {
+      if (busy) return;
+      if (i === d.current) close();
+      else close(undefined, () => void invoke("desktops_switch", { index: i }));
+    });
+    return it;
+  });
+  const add = document.createElement("button");
+  add.className = "add";
+  add.title = "Nouveau bureau";
+  add.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>';
+  add.addEventListener("click", () => void edit(true, 0, false));
+  spacesEl.replaceChildren(...items, add);
+}
+
+async function loadSpaces() {
+  const d = await invoke<Desks>("desktops_get").catch(() => null);
+  if (d) renderSpaces(d);
+}
+
+async function edit(add: boolean, index: number, leaveAfter: boolean) {
+  if (busy) return;
+  busy = true;
+  spacesEl.classList.add("busy");
+  try {
+    await invoke("desktops_edit", { add, index });
+  } finally {
+    busy = false;
+    spacesEl.classList.remove("busy");
+  }
+  // Bureau actuel supprimé : ses fenêtres ont changé de place, on referme.
+  if (leaveAfter) close();
+  else await loadSpaces();
+}
+
 async function loadWallpaper() {
   const p = await invoke<string | null>("wallpaper_path").catch(() => null);
   if (!p) return root.classList.add("nowp");
@@ -154,11 +239,14 @@ async function loadWallpaper() {
 async function main() {
   await initTheme();
   void loadWallpaper();
-  await on<MW[]>("mission://show", open);
+  await on<MW[]>("mission://show", (l) => {
+    open(l);
+    void loadSpaces();
+  });
   await on("mission://close", () => close());
   // Perte du focus (Alt+Tab ailleurs…) : on range tout de suite, sans animation.
   await on("mission://blur", () => {
-    if (!shown) return;
+    if (!shown || busy) return;
     shown = false;
     cancelAnimationFrame(anim);
     root.classList.remove("ready", "open");

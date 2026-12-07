@@ -196,6 +196,7 @@ fn create(app: &AppHandle, label: &str, mon: &tauri::Monitor) -> tauri::Result<(
         .focused(false)
         .visible(false)
         .build()?;
+    crate::modules::screens::on_all_desktops(&win);
 
     position(app, &win, mon);
     let handle = app.clone();

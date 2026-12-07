@@ -131,6 +131,7 @@ fn create(app: &AppHandle, label: &str, mon: &tauri::Monitor) -> tauri::Result<(
     });
     win.set_ignore_cursor_events(true)?;
     forget(app, label);
+    super::screens::on_all_desktops(&win);
     win.show()?;
     place(app, &win, mon);
     raise_island(app);

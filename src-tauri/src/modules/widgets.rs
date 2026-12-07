@@ -60,6 +60,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
     place(app, &win);
     win.set_ignore_cursor_events(true)?;
+    super::screens::on_all_desktops(&win);
     win.show()?;
     crate::services::system::set_wanted(true);
     start_tracker(app);

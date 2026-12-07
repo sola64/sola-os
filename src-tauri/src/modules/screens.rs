@@ -190,3 +190,18 @@ pub fn signature(app: &AppHandle) -> String {
         .collect::<Vec<_>>()
         .join(";")
 }
+
+/// La fenêtre reste visible sur tous les bureaux de Windows (Win+Ctrl+→) : en fenêtre « outil »,
+/// Windows ne la rattache à aucun bureau. À appeler avant le premier affichage.
+pub fn on_all_desktops(win: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = win.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW};
+        unsafe {
+            let h = HWND(h.0 as _);
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize));
+        }
+    }
+}

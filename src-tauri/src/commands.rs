@@ -1169,6 +1169,45 @@ pub fn mission_activate(hwnd: String) {
     crate::services::windows::activate(&hwnd);
 }
 
+// ---------- Bureaux (Spaces) ----------
+
+#[tauri::command]
+pub async fn desktops_get() -> crate::services::desktops::Desktops {
+    let app = crate::modules::screens::app();
+    let screen = *crate::modules::mission::SCREEN.lock().unwrap();
+    tauri::async_runtime::spawn_blocking(move || crate::services::desktops::get(app, screen)).await.unwrap()
+}
+
+/// Bureau choisi : Mission Control est déjà refermé, on y va.
+#[tauri::command]
+pub async fn desktops_switch(index: usize) {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::desktops::switch_to(index)).await;
+}
+
+/// Ajout (+) ou suppression (×) sans quitter Mission Control, qui reprend ensuite le focus.
+#[tauri::command]
+pub async fn desktops_edit(add: bool, index: usize) {
+    use std::sync::atomic::Ordering;
+    crate::modules::mission::BUSY.store(true, Ordering::SeqCst);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        if add {
+            crate::services::desktops::add();
+        } else {
+            crate::services::desktops::remove(index);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(350));
+    })
+    .await;
+    let app = crate::modules::screens::app();
+    crate::modules::screens::on_main(app, |app| {
+        use tauri::Manager;
+        if let Some(w) = app.get_webview_window(&crate::modules::window_label("mission")) {
+            let _ = w.set_focus();
+        }
+    });
+    crate::modules::mission::BUSY.store(false, Ordering::SeqCst);
+}
+
 /// Nouvelle version repérée en arrière-plan (pour le bouton de la barre des menus).
 #[tauri::command]
 pub fn update_available() -> Option<String> {
