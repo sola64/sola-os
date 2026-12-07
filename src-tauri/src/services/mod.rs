@@ -9,6 +9,7 @@
 pub mod appearance;
 pub mod pcinfo;
 pub mod keyboard;
+pub mod usbbattery;
 #[cfg(windows)]
 pub mod jumplist;
 pub mod quicklook;

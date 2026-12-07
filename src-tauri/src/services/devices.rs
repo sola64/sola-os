@@ -259,6 +259,12 @@ fn battery_loop(app: AppHandle) {
         if option_bool(&app, "bluetoothBattery", true) {
             found.extend(dualsense(option_bool(&app, "dualsenseFullMode", true)));
             found.extend(bluetooth());
+            // Casques et souris à dongle USB (Logitech, Razer) : voir usbbattery.rs.
+            for b in super::usbbattery::read_all() {
+                if !found.iter().any(|x| x.name.eq_ignore_ascii_case(&b.name)) {
+                    found.push(b);
+                }
+            }
         }
         let before = app.state::<DevicesService>().state.lock().unwrap().batteries.clone();
         for b in &found {
