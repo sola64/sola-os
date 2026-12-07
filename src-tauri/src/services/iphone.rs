@@ -299,10 +299,18 @@ fn ended(app: &AppHandle) {
     *sh.last_config.lock().unwrap() = None;
     *sh.last_key.lock().unwrap() = None;
     send(vec![2]);
-    crate::modules::screens::on_main(&app.clone(), move |app| {
-        if let Some(w) = app.get_webview_window(&label()) {
-            let _ = w.hide();
+    // La fenêtre se replie en fondu (≈ 260 ms) avant d'être cachée, sauf si une nouvelle recopie a commencé entre-temps.
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(320));
+        if shared().last_config.lock().unwrap().is_some() {
+            return;
         }
+        crate::modules::screens::on_main(&app2.clone(), move |app| {
+            if let Some(w) = app.get_webview_window(&label()) {
+                let _ = w.hide();
+            }
+        });
     });
     emit_state(app);
 }
@@ -743,8 +751,20 @@ impl Conn {
             }
             self.aeskey = Some(key);
             let name = req.get("name").and_then(|v| v.as_string()).unwrap_or("iPhone").to_string();
-            *shared().client.lock().unwrap() = Some(name);
+            *shared().client.lock().unwrap() = Some(name.clone());
             emit_state(&self.app);
+            // Bannière « iPhone de … connecté », comme la notification de recopie sur Mac.
+            crate::modules::banner::push(
+                &self.app,
+                crate::modules::banner::Banner {
+                    id: format!("iphone-{}", self.generation),
+                    app: "Recopie de l'iPhone".into(),
+                    title: format!("{name} connecté"),
+                    body: "La recopie de l'écran commence.".into(),
+                    image: None,
+                    target: None,
+                },
+            );
 
             // Horloge : on interroge l'iPhone de temps en temps (protocole NTP d'AirPlay).
             let timing = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok();
@@ -849,6 +869,7 @@ fn mirror(app: AppHandle, listener: TcpListener, aeskey: [u8; 16], scid: u64, al
     let mut cipher = Ctr::new(&key.into(), &iv.into());
     let mut header = [0u8; 128];
     let mut shown = false;
+    let mut paused = false;
     while alive.load(Ordering::SeqCst) {
         match read_full(&mut stream, &mut header, &alive) {
             Some(()) => {}
@@ -875,6 +896,15 @@ fn mirror(app: AppHandle, listener: TcpListener, aeskey: [u8; 16], scid: u64, al
                 send(msg);
             }
             1 if size > 8 && &payload[4..8] != b"hvc1" => {
+                // Octet 6 : 0x56 = l'iPhone se verrouille (le flux s'arrête), 0x16 = il reprend.
+                // Messages 3 (verrouillé) et 4 (reprise) pour la fenêtre.
+                if header[6] == 0x56 && !paused {
+                    paused = true;
+                    send(vec![3]);
+                } else if header[6] == 0x16 && paused {
+                    paused = false;
+                    send(vec![4]);
+                }
                 let f = |o: usize| f32::from_le_bytes([header[o], header[o + 1], header[o + 2], header[o + 3]]).max(0.0) as u16;
                 let (w, h) = (f(56), f(60));
                 let mut msg = vec![1];

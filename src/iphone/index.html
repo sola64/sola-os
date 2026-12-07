@@ -10,18 +10,26 @@
     <div class="win" id="win">
       <header class="bar" data-tauri-drag-region>
         <div class="lights">
-          <button class="l close" id="close" aria-label="Arrêter la recopie"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg></button>
+          <button class="l close" id="close" title="Arrêter la recopie" aria-label="Arrêter la recopie"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg></button>
           <span class="l off"></span>
-          <span class="l off"></span>
+          <button class="l pin" id="pin" title="Garder au premier plan" aria-label="Garder au premier plan"><svg viewBox="0 0 12 12"><path d="M6 2.8v6.4M2.8 6h6.4" /></svg></button>
         </div>
         <b id="title" data-tauri-drag-region>iPhone</b>
       </header>
       <div class="screen" id="screen">
         <canvas id="video"></canvas>
         <div class="wait" id="wait">
-          <div class="spin"></div>
-          <p>Connexion à l'iPhone…</p>
+          <div class="phone"><span class="island"></span></div>
+          <b id="wait-name">iPhone</b>
+          <p>Connexion…</p>
         </div>
+        <div class="lock" id="lock">
+          <svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.6" /><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7" /></svg>
+          <b>iPhone verrouillé</b>
+          <p>Déverrouille-le pour reprendre la recopie.</p>
+        </div>
+        <span class="grip bl" data-corner="bl"></span>
+        <span class="grip br" data-corner="br"></span>
       </div>
     </div>
   </body>

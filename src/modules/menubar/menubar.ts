@@ -666,7 +666,7 @@ function renderCC() {
   $("focus-ico").innerHTML = icon(fm?.icon ?? "moon-fill");
   setToggle("t-dark", s?.dark ?? true, "");
   setToggle("t-night", night, "");
-  setToggle("t-iphone", iphone?.on ?? false, !iphone?.on ? "Désactivée" : iphone.client ? `${iphone.client} · en cours` : `Prêt : « ${iphone.name} »`);
+  renderIphoneTile();
   if (detail) renderDetail();
   const vi = $("volume") as HTMLInputElement;
   if (document.activeElement !== vi) setRange(vi, volume.muted ? 0 : volume.level * 100);
@@ -729,8 +729,31 @@ $("t-iphone").addEventListener("click", async () => {
   }
   renderCC();
 });
+// Pendant la recopie : bouton à la couleur d'accent qui pulse doucement, avec le nom de l'iPhone,
+// et petit téléphone dans la barre des menus (un clic arrête la recopie), comme sur Mac.
+function renderIphoneTile() {
+  const live = !!(iphone?.on && iphone.client);
+  setToggle("t-iphone", iphone?.on ?? false, !iphone?.on ? "Désactivée" : live ? "Recopie en cours" : `Prêt : « ${iphone.name} »`);
+  const t = $("t-iphone");
+  t.classList.toggle("live", live);
+  t.querySelector("b")!.textContent = live ? iphone!.client! : "Recopie de l'iPhone";
+}
+function renderIphoneInd() {
+  const ind = $("iphone-ind");
+  const live = !!(iphone?.on && iphone.client);
+  ind.hidden = !live;
+  if (live) ind.title = `Recopie de « ${iphone!.client} » — clic pour arrêter`;
+}
+$("iphone-ind").addEventListener("click", () => void invoke("iphone_disconnect"));
+void invoke<IphoneState>("iphone_get")
+  .then((s) => {
+    iphone = s;
+    renderIphoneInd();
+  })
+  .catch(() => {});
 void on<IphoneState>("iphone://state", (s) => {
   iphone = s;
+  renderIphoneInd();
   renderCC();
 });
 
