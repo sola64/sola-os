@@ -50,7 +50,8 @@ pub fn default_options() -> Value {
         "reserveSpace": true,        // les fenêtres agrandies s'arrêtent au-dessus du Dock
         "hideWindowsTaskbar": true,  // le Dock REMPLACE la barre des tâches Windows
         "showRunning": true,         // applis ouvertes non épinglées
-        "bottomMargin": 6,           // distance au bas de l'écran (px)
+        "bottomMargin": 6,           // distance au bord de l'écran (px)
+        "position": "bottom",        // bord de l'écran : bottom, left ou right
         "bgOpacity": 45,             // opacité du fond (%)
         "glass": true,               // Liquid Glass
         "captureVisible": false,     // visible en capture / stream (le verre est alors coupé)
@@ -242,11 +243,36 @@ fn bottom_of(app: &AppHandle, mon: &tauri::Monitor) -> i32 {
     taskbar_top(mon).unwrap_or(screen_bottom)
 }
 
-/// Position voulue (coin haut-gauche, taille) en pixels physiques.
+/// Bord de l'écran choisi pour le Dock.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Bottom,
+    Left,
+    Right,
+}
+
+fn side(app: &AppHandle) -> Side {
+    match opt(app)["position"].as_str() {
+        Some("left") => Side::Left,
+        Some("right") => Side::Right,
+        _ => Side::Bottom,
+    }
+}
+
+/// Position voulue (coin haut-gauche, taille) en pixels physiques. Sur un côté, la fenêtre est une
+/// bande verticale de toute la hauteur de l'écran (le Dock y est dessiné tourné, voir dock.ts).
 fn target(app: &AppHandle, mon: &tauri::Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     let h = (WIN_H * mon.scale_factor()).round() as i32;
-    let bottom = bottom_of(app, mon);
-    (PhysicalPosition::new(mon.position().x, bottom - h), PhysicalSize::new(mon.size().width, h as u32))
+    let (x0, y0) = (mon.position().x, mon.position().y);
+    let (mw, mh) = (mon.size().width as i32, mon.size().height as i32);
+    match side(app) {
+        Side::Left => (PhysicalPosition::new(x0, y0), PhysicalSize::new(h as u32, mh as u32)),
+        Side::Right => (PhysicalPosition::new(x0 + mw - h, y0), PhysicalSize::new(h as u32, mh as u32)),
+        Side::Bottom => {
+            let bottom = bottom_of(app, mon);
+            (PhysicalPosition::new(x0, bottom - h), PhysicalSize::new(mon.size().width, h as u32))
+        }
+    }
 }
 
 fn position(app: &AppHandle, win: &WebviewWindow, mon: &tauri::Monitor) {
@@ -260,7 +286,7 @@ fn keep_in_place(app: &AppHandle, win: &WebviewWindow) {
     let Some(mon) = monitor_of(app, win.label()) else { return };
     let (pos, size) = target(app, &mon);
     let (Ok(cur), Ok(cur_size)) = (win.outer_position(), win.outer_size()) else { return };
-    if (cur.y - pos.y).abs() > 1 || (cur.x - pos.x).abs() > 1 || cur_size.width != size.width {
+    if (cur.y - pos.y).abs() > 1 || (cur.x - pos.x).abs() > 1 || cur_size.width != size.width || cur_size.height != size.height {
         let _ = win.set_size(size);
         let _ = win.set_position(pos);
     }
@@ -359,7 +385,7 @@ fn tick(app: &AppHandle, tick: u32) {
                     let margin = o["bottomMargin"].as_f64().unwrap_or(6.0);
                     let h = ((icon + 10.0 + margin + 4.0) * mon.scale_factor()).round() as i32;
                     let hov = st.hovered.lock().unwrap().contains(&label);
-                    let cover = !hov && smart_covered(&mon, h);
+                    let cover = !hov && smart_covered(&mon, side(app), h);
                     let was = st.covered.lock().unwrap().contains(&label);
                     if cover != was {
                         if cover {
@@ -405,7 +431,7 @@ mod shell {
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows::Win32::UI::Shell::{
-        SHAppBarMessage, ABE_BOTTOM, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
+        SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
         ABS_AUTOHIDE, APPBARDATA,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -475,16 +501,33 @@ mod shell {
             .collect()
     }
 
-    pub fn reserve(hwnd: HWND, first: bool, left: i32, right: i32, bottom: i32, height: i32) {
+    /// Réserve une bande de `thick` px contre un bord (`edge` : 0 bas, 1 gauche, 2 droite) de `full`.
+    pub fn reserve(hwnd: HWND, first: bool, edge: u8, full: RECT, thick: i32) {
         let mut d = data(hwnd);
         unsafe {
             if first {
                 SHAppBarMessage(ABM_NEW, &mut d);
             }
-            d.uEdge = ABE_BOTTOM;
-            d.rc = RECT { left, right, top: bottom - height, bottom };
+            let want = match edge {
+                1 => RECT { right: full.left + thick, ..full },
+                2 => RECT { left: full.right - thick, ..full },
+                _ => RECT { top: full.bottom - thick, ..full },
+            };
+            d.uEdge = match edge {
+                1 => ABE_LEFT,
+                2 => ABE_RIGHT,
+                _ => ABE_BOTTOM,
+            };
+            d.rc = want;
             SHAppBarMessage(ABM_QUERYPOS, &mut d);
-            d.rc.top = d.rc.bottom - height;
+            if d.rc.right <= d.rc.left || d.rc.bottom <= d.rc.top {
+                d.rc = want; // réponse vide de l'Explorateur : on garde la bande voulue
+            }
+            match edge {
+                1 => d.rc.right = d.rc.left + thick,
+                2 => d.rc.left = d.rc.right - thick,
+                _ => d.rc.top = d.rc.bottom - thick,
+            }
             SHAppBarMessage(ABM_SETPOS, &mut d);
         }
     }
@@ -595,8 +638,14 @@ fn apply_reserve(app: &AppHandle, win: &WebviewWindow, mon: &tauri::Monitor) {
         let first = st.appbars.lock().unwrap().insert(label);
         let left = mon.position().x;
         let right = left + mon.size().width as i32;
-        let bottom = bottom_of(app, mon);
-        shell::reserve(hwnd, first, left, right, bottom, height);
+        let top = mon.position().y;
+        let (edge, bottom) = match side(app) {
+            Side::Left => (1, top + mon.size().height as i32),
+            Side::Right => (2, top + mon.size().height as i32),
+            Side::Bottom => (0, bottom_of(app, mon)),
+        };
+        let full = windows::Win32::Foundation::RECT { left, right, top, bottom };
+        shell::reserve(hwnd, first, edge, full, height);
     }
     #[cfg(not(windows))]
     let _ = (win, want, mon);
@@ -655,7 +704,7 @@ fn start_menu_open() -> bool {
 
 /// Vrai si le Dock doit rentrer sur cet écran (voir tick) : place du bas non réservée par Windows et
 /// fenêtre agrandie au premier plan qui descend jusque sous le Dock.
-fn smart_covered(mon: &tauri::Monitor, dock_px: i32) -> bool {
+fn smart_covered(mon: &tauri::Monitor, side: Side, dock_px: i32) -> bool {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::{POINT, RECT};
@@ -664,14 +713,31 @@ fn smart_covered(mon: &tauri::Monitor, dock_px: i32) -> bool {
         use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, GetWindowRect, IsZoomed};
         let (mx, my) = (mon.position().x, mon.position().y);
         let bottom = my + mon.size().height as i32;
+        let right = mx + mon.size().width as i32;
         let hmon = MonitorFromPoint(POINT { x: mx + 1, y: my + 1 }, MONITOR_DEFAULTTONEAREST);
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if !GetMonitorInfoW(hmon, &mut mi).as_bool() || mi.rcWork.bottom <= bottom - dock_px {
+        if !GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            return false;
+        }
+        let w = &mi.rcWork;
+        let reserved = match side {
+            Side::Bottom => w.bottom <= bottom - dock_px,
+            Side::Left => w.left >= mx + dock_px,
+            Side::Right => w.right <= right - dock_px,
+        };
+        if reserved {
             return false; // la place est réservée : le Dock reste
         }
         let mut c = POINT::default();
-        if GetCursorPos(&mut c).is_ok() && c.x >= mx && c.x < mx + mon.size().width as i32 && c.y >= bottom - 2 {
-            return false; // souris tout en bas : il ressort
+        if GetCursorPos(&mut c).is_ok() && c.x >= mx && c.x < right && c.y >= my && c.y < bottom {
+            let at_edge = match side {
+                Side::Bottom => c.y >= bottom - 2,
+                Side::Left => c.x <= mx + 1,
+                Side::Right => c.x >= right - 2,
+            };
+            if at_edge {
+                return false; // souris contre le bord : il ressort
+            }
         }
         if GetAsyncKeyState(0x01) as u16 & 0x8000 != 0 {
             return false;
@@ -681,11 +747,16 @@ fn smart_covered(mon: &tauri::Monitor, dock_px: i32) -> bool {
             return false;
         }
         let mut r = RECT::default();
-        GetWindowRect(fg, &mut r).is_ok() && r.bottom > bottom - dock_px + 2
+        GetWindowRect(fg, &mut r).is_ok()
+            && match side {
+                Side::Bottom => r.bottom > bottom - dock_px + 2,
+                Side::Left => r.left < mx + dock_px - 2,
+                Side::Right => r.right > right - dock_px + 2,
+            }
     }
     #[cfg(not(windows))]
     {
-        let _ = (mon, dock_px);
+        let _ = (mon, side, dock_px);
         false
     }
 }

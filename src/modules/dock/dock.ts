@@ -25,6 +25,7 @@ interface DockOptions {
   glassBlur: number;
   glassRefraction: number;
   stacks: string[];
+  position?: Side;
 }
 
 interface WinInfo {
@@ -94,6 +95,75 @@ const bouncing = new Map<string, number>(); // clé → fin du rebond (ms)
 const attention = new Set<string>(); // fenêtres (hwnd) qui réclament l'attention
 
 const lower = (s?: string | null) => (s ?? "").toLowerCase();
+
+// ---------------------------------------------------------------- Dock à gauche / à droite
+// Le Dock est toujours construit comme une barre horizontale en bas (repère « barre ») ; sur un
+// côté, ce repère est tourné d'un quart de tour (#rot) et les icônes sont redressées en CSS.
+// Les bulles, menus, aperçus et piles restent hors rotation, placés en coordonnées de fenêtre.
+type Side = "bottom" | "left" | "right";
+let side: Side = "bottom";
+const rot = $("rot");
+/** Longueur (le long du Dock) et épaisseur du repère « barre ». */
+const vw = () => (side === "bottom" ? window.innerWidth : window.innerHeight);
+const vh = () => (side === "bottom" ? window.innerHeight : window.innerWidth);
+/** Point de la fenêtre → repère « barre ». */
+function pt(cx: number, cy: number) {
+  if (side === "left") return { x: cy, y: window.innerWidth - cx };
+  if (side === "right") return { x: window.innerHeight - cy, y: cx };
+  return { x: cx, y: cy };
+}
+interface Box { left: number; right: number; top: number; bottom: number; width: number; height: number }
+/** Rectangle d'un élément (à l'écran) → repère « barre ». */
+function rr(el: Element): Box {
+  const r = el.getBoundingClientRect();
+  if (side === "bottom") return r;
+  const a = pt(r.left, r.top);
+  const b = pt(r.right, r.bottom);
+  const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x), top = Math.min(a.y, b.y), bottom = Math.max(a.y, b.y);
+  return { left, right, top, bottom, width: right - left, height: bottom - top };
+}
+/** Rectangle du repère « barre » → fenêtre (zone cliquable envoyée au Rust). */
+function toWin(r: Rect): Rect {
+  if (side === "left") return { x: window.innerWidth - r.y - r.h, y: r.x, w: r.h, h: r.w };
+  if (side === "right") return { x: r.y, y: window.innerHeight - r.x - r.w, w: r.h, h: r.w };
+  return r;
+}
+/** Place le repère tourné sur le bord choisi. */
+function orient() {
+  const root = document.documentElement;
+  root.classList.toggle("side-left", side === "left");
+  root.classList.toggle("side-right", side === "right");
+  if (side === "bottom") {
+    rot.style.cssText = "";
+    return;
+  }
+  const W = window.innerHeight, H = window.innerWidth;
+  rot.style.width = `${W}px`;
+  rot.style.height = `${H}px`;
+  rot.style.transform = side === "left" ? `translateX(${H}px) rotate(90deg)` : `translateY(${W}px) rotate(-90deg)`;
+}
+/** Place un panneau (bulle, menu, aperçus, pile) à côté d'une zone de l'écran, vers l'intérieur. */
+function placeBeside(el: HTMLElement, a: { left: number; right: number; top: number; bottom: number }, gap: number) {
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const iw = window.innerWidth, ih = window.innerHeight;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  if (side === "bottom") {
+    el.style.left = `${clamp((a.left + a.right) / 2 - w / 2, 8, iw - w - 8)}px`;
+    el.style.top = `${Math.max(4, a.top - h - gap)}px`;
+  } else {
+    el.style.top = `${clamp((a.top + a.bottom) / 2 - h / 2, 8, ih - h - 8)}px`;
+    el.style.left = `${side === "left" ? Math.min(iw - w - 4, a.right + gap) : Math.max(4, a.left - w - gap)}px`;
+  }
+}
+/** Zone d'ancrage d'une icône : sa place le long du Dock, et le bord intérieur de la barre. */
+function anchorOf(el: Element) {
+  const r = el.getBoundingClientRect();
+  const b = dock.getBoundingClientRect();
+  if (side === "bottom") return { left: r.left, right: r.right, top: b.top, bottom: b.bottom };
+  return { left: b.left, right: b.right, top: r.top, bottom: r.bottom };
+}
+/** Déplacement « vers l'intérieur de l'écran » (lancement d'une appli). */
+const inward = (d: number) => (side === "left" ? `translateX(${d}px)` : side === "right" ? `translateX(${-d}px)` : `translateY(${-d}px)`);
 
 // ---------------------------------------------------------------- Liquid Glass
 
@@ -315,7 +385,7 @@ function targets(): number[] {
   if (mouseX == null || mag <= 0 || hidden) return items.map(() => base);
   // Centres des icônes à la taille de repos (référence stable, comme macOS).
   const baseW = items.length * (base + GAP) + seps.length * SEP_W + 2 * (PAD + 2);
-  let x = window.innerWidth / 2 - baseW / 2 + PAD + 2;
+  let x = vw() / 2 - baseW / 2 + PAD + 2;
   const R = base * 2.7; // rayon d'influence
   return items.map((_, i) => {
     if (seps.includes(i)) x += SEP_W;
@@ -360,8 +430,8 @@ function layout() {
   const w = sizes + seps.length * SEP_W + 2 * (PAD + 2);
   const h = base + 2 * PAD;
   const r = Math.round(base * 0.36 + PAD);
-  const winW = window.innerWidth;
-  const winH = window.innerHeight;
+  const winW = vw();
+  const winH = vh();
   barRect = { x: (winW - w) / 2, y: winH - opts.bottomMargin - h, w, h };
   document.documentElement.style.setProperty("--radius", `${r}px`);
   // Masqué : décalage recalculé avec la VRAIE hauteur de la barre. Calculé une seule fois au masquage,
@@ -377,7 +447,7 @@ function layout() {
   else if (menuOpen || drag?.active || stackFor) hit = { x: 0, y: 0, w: winW, h: winH };
   else if (previewFor) {
     // Barre + espace jusqu'au panneau d'aperçus (on peut y monter la souris sans qu'il se ferme).
-    const p = previews.getBoundingClientRect();
+    const p = rr(previews);
     const top = Math.min(p.top, barRect.y) - 6;
     const left = Math.min(p.left, barRect.x);
     const right = Math.max(p.right, barRect.x + barRect.w);
@@ -391,7 +461,7 @@ function layout() {
   const key = [hit.x, hit.y, hit.w, hit.h].map((v) => Math.round(v)).join(",");
   if (key !== lastHit) {
     lastHit = key;
-    void invoke("dock_set_hit_rect", { label: WINDOW_LABEL, rect: hit });
+    void invoke("dock_set_hit_rect", { label: WINDOW_LABEL, rect: toWin(hit) });
   }
   if (tipFor) placeTip(tipFor);
 }
@@ -401,9 +471,17 @@ function layout() {
 let tipFor: Item | null = null;
 
 function placeTip(it: Item) {
-  const r = it.el.getBoundingClientRect();
-  tip.style.left = `${r.left + r.width / 2}px`;
-  tip.style.top = `${r.top - 38}px`;
+  placeTipAt(it.el.getBoundingClientRect());
+}
+/** Bulle de nom contre une icône (rectangle à l'écran), côté intérieur. */
+function placeTipAt(r: DOMRect) {
+  if (side === "bottom") {
+    tip.style.left = `${r.left + r.width / 2}px`;
+    tip.style.top = `${r.top - 38}px`;
+  } else {
+    tip.style.top = `${r.top + r.height / 2}px`;
+    tip.style.left = side === "left" ? `${r.right + 12}px` : `${r.left - 12}px`;
+  }
 }
 
 function showTip(it: Item | null) {
@@ -420,7 +498,7 @@ function showTip(it: Item | null) {
 
 function itemAt(x: number): Item | null {
   for (const it of items) {
-    const r = it.el.getBoundingClientRect();
+    const r = rr(it.el);
     if (x >= r.left - GAP / 2 && x <= r.right + GAP / 2) return it;
   }
   return null;
@@ -495,11 +573,7 @@ function openPreviews(it: Item, animate = true) {
   if (!animate) previews.style.animation = "none";
   previews.hidden = false;
   // Centré au-dessus de l'icône, sans sortir de l'écran.
-  const r = it.el.getBoundingClientRect();
-  const w = previews.offsetWidth;
-  const h = previews.offsetHeight;
-  previews.style.left = `${Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2))}px`;
-  previews.style.top = `${Math.max(4, barRect.y - h - 12)}px`;
+  placeBeside(previews, anchorOf(it.el), 12);
   layout();
   // Les miniatures DWM ne suivent pas les animations CSS : on les place une fois le panneau posé.
   clearTimeout(previewSlotsTimer);
@@ -511,7 +585,7 @@ function openPreviews(it: Item, animate = true) {
 
 /** Survol : ouvre les aperçus d'une appli ouverte après un court instant, les garde tant qu'on y est. */
 function trackPreviews(x: number, y: number) {
-  const p = previewFor ? previews.getBoundingClientRect() : null;
+  const p = previewFor ? rr(previews) : null;
   const overPanel = !!p && x >= p.left - 4 && x <= p.right + 4 && y >= p.top - 4 && y <= barRect.y;
   const it = y >= barRect.y - 4 ? itemAt(x) : null;
   if (overPanel || (it && it === previewFor)) {
@@ -551,16 +625,17 @@ function startDrag(it: Item, e: PointerEvent) {
   const origin = pinned.indexOf(it);
   if (origin < 0) return;
   drag = {
-    it, startX: e.clientX, startY: e.clientY, active: false, removing: false, origin, target: origin, pinned,
-    centers: pinned.map((p) => { const r = p.el.getBoundingClientRect(); return r.left + r.width / 2; }),
+    it, startX: pt(e.clientX, e.clientY).x, startY: pt(e.clientX, e.clientY).y, active: false, removing: false, origin, target: origin, pinned,
+    centers: pinned.map((p) => { const r = rr(p.el); return r.left + r.width / 2; }),
     step: opts.iconSize + GAP,
   };
 }
 
 function moveDrag(e: PointerEvent) {
   if (!drag) return;
-  const dx = e.clientX - drag.startX;
-  const dy = e.clientY - drag.startY;
+  const m = pt(e.clientX, e.clientY);
+  const dx = m.x - drag.startX;
+  const dy = m.y - drag.startY;
   if (!drag.active) {
     if (Math.hypot(dx, dy) < 6) return;
     drag.active = true;
@@ -581,9 +656,7 @@ function moveDrag(e: PointerEvent) {
   drag.it.el.classList.toggle("removing", drag.removing);
   if (drag.removing) {
     tip.textContent = "Retirer du Dock";
-    const r = drag.it.el.getBoundingClientRect();
-    tip.style.left = `${r.left + r.width / 2}px`;
-    tip.style.top = `${r.top - 38}px`;
+    placeTipAt(drag.it.el.getBoundingClientRect());
     tip.classList.add("show");
   } else tip.classList.remove("show");
   // Nouvelle place : les voisines s'écartent en direct.
@@ -631,7 +704,7 @@ function endDrag(cancel = false) {
 
 itemsEl.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || menuOpen) return;
-  const it = itemAt(e.clientX);
+  const it = itemAt(pt(e.clientX, e.clientY).x);
   if (it?.kind === "pinned") {
     startDrag(it, e);
     itemsEl.setPointerCapture(e.pointerId);
@@ -700,7 +773,8 @@ function closeMenu() {
 
 type MenuEntry = ["item", string, () => void, boolean?, string?] | ["sep"] | ["head", string];
 
-function openMenu(entries: MenuEntry[], anchorX: number, anchorTop: number) {
+type Anchor = { left: number; right: number; top: number; bottom: number };
+function openMenu(entries: MenuEntry[], anchor: Anchor) {
   menu.replaceChildren(
     ...entries.map((e) => {
       const d = document.createElement("div");
@@ -734,22 +808,18 @@ function openMenu(entries: MenuEntry[], anchorX: number, anchorTop: number) {
   menuOpen = true;
   menu.hidden = false;
   showTip(null);
-  const w = menu.offsetWidth;
-  const h = menu.offsetHeight;
-  menu.style.left = `${Math.min(window.innerWidth - w - 8, Math.max(8, anchorX - w / 2))}px`;
-  menu.style.top = `${Math.max(4, anchorTop - h - 10)}px`;
+  placeBeside(menu, anchor, 10);
   layout();
 }
 
 function menuFor(it: Item) {
   const r = it.el.getBoundingClientRect();
-  const x = r.left + r.width / 2;
   if (it.kind === "system") {
     return openMenu([
       ["item", it.action === "trash" ? "Ouvrir la corbeille" : "Ouvrir", () => void invoke("shell_action", { name: it.action })],
       ["sep"],
       ["item", "Réglages du Dock…", () => void api.openSettings()],
-    ], x, r.top);
+    ], r);
   }
   if (it.kind === "stack") {
     return openMenu([
@@ -758,21 +828,21 @@ function menuFor(it: Item) {
       ["item", "Retirer du Dock", () => void api.setModuleOptions("dock", { stacks: (opts.stacks ?? []).filter((s) => s !== it.action) })],
       ["sep"],
       ["item", "Réglages du Dock…", () => void api.openSettings()],
-    ], x, r.top);
+    ], r);
   }
   if (it.kind === "minwin") {
     return openMenu([
       ["head", it.name],
       ["item", "Restaurer", () => void invoke("win_activate", { hwnd: it.hwnd })],
       ["item", "Fermer", () => void invoke("win_close", { hwnd: it.hwnd })],
-    ], x, r.top);
+    ], r);
   }
   if (it.kind === "start") {
     return openMenu([
       ["item", "Menu Démarrer", () => void api.startMenu()],
       ["sep"],
       ["item", "Réglages du Dock…", () => void api.openSettings()],
-    ], x, r.top);
+    ], r);
   }
   const e: MenuEntry[] = [["head", it.name]];
   for (const w of it.windows.slice(0, 8)) {
@@ -795,7 +865,7 @@ function menuFor(it: Item) {
       for (const w of it.windows) void invoke("win_close", { hwnd: w.hwnd });
     }]);
   }
-  openMenu(e, x, r.top);
+  openMenu(e, r);
   // Liste de raccourcis de l'appli (comme la barre des tâches) : ajoutée dès qu'elle est lue.
   const program = it.fav?.target ?? it.fav?.path ?? it.windows[0]?.exe;
   if (!program) return;
@@ -812,7 +882,7 @@ function menuFor(it: Item) {
       }
     }
     jl.push(["sep"]);
-    openMenu([...jl, ...e], x, r.top);
+    openMenu([...jl, ...e], r);
   }).catch(() => {});
 }
 
@@ -824,13 +894,13 @@ let jumpToken = 0;
 /** Miniatures des fenêtres réduites (fichier pris à la réduction), par fenêtre. */
 const minThumbs = new Map<string, string>();
 
-function backgroundMenu(x: number) {
+function backgroundMenu(at: { x: number; y: number }) {
   openMenu([
     ["item", "Masquage automatique", () => void api.setModuleOptions("dock", { autohide: !opts.autohide }), opts.autohide],
     ["item", "Afficher les applis ouvertes", () => void api.setModuleOptions("dock", { showRunning: !opts.showRunning }), opts.showRunning],
     ["sep"],
     ["item", "Réglages du Dock…", () => void api.openSettings()],
-  ], x, barRect.y);
+  ], { left: at.x, right: at.x, top: at.y, bottom: at.y });
 }
 
 // ---------------------------------------------------------------- souris
@@ -889,16 +959,17 @@ function onHover(h: boolean) {
 
 document.addEventListener("mousemove", (e) => {
   if (menuOpen || hidden || drag?.active) return;
-  trackPreviews(e.clientX, e.clientY);
-  const insideBar = e.clientY >= barRect.y - opts.iconSize * (opts.magnify / 100) - 10;
-  mouseX = insideBar ? e.clientX : null;
-  showTip(mouseX != null && e.clientY >= barRect.y - 4 ? itemAt(e.clientX) : null);
+  const m = pt(e.clientX, e.clientY);
+  trackPreviews(m.x, m.y);
+  const insideBar = m.y >= barRect.y - opts.iconSize * (opts.magnify / 100) - 10;
+  mouseX = insideBar ? m.x : null;
+  showTip(mouseX != null && m.y >= barRect.y - 4 ? itemAt(m.x) : null);
   kick();
 });
 
 dock.addEventListener("click", (e) => {
   if (suppressClick) return;
-  const it = itemAt(e.clientX);
+  const it = itemAt(pt(e.clientX, e.clientY).x);
   closePreviews();
   if (it?.kind === "stack") e.stopPropagation(); // sinon le clic referme aussitôt la pile
   if (it) void activate(it);
@@ -912,10 +983,11 @@ document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   if (menuOpen) return closeMenu();
   closePreviews();
-  if (e.clientY < barRect.y - 4) return;
-  const it = itemAt(e.clientX);
+  const m = pt(e.clientX, e.clientY);
+  if (m.y < barRect.y - 4) return;
+  const it = itemAt(m.x);
   if (it) menuFor(it);
-  else backgroundMenu(e.clientX);
+  else backgroundMenu({ x: e.clientX, y: side === "bottom" ? dock.getBoundingClientRect().top : e.clientY });
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
@@ -951,9 +1023,9 @@ function launchFx(it: Item) {
   Object.assign(g.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   g.animate(
     [
-      { transform: "translateY(0) scale(1)", opacity: 0.9 },
-      { transform: "translateY(-90px) scale(2.2)", opacity: 0.55, offset: 0.55 },
-      { transform: "translateY(-150px) scale(3)", opacity: 0 },
+      { transform: `${inward(0)} scale(1)`, opacity: 0.9 },
+      { transform: `${inward(90)} scale(2.2)`, opacity: 0.55, offset: 0.55 },
+      { transform: `${inward(150)} scale(3)`, opacity: 0 },
     ],
     { duration: 460 / speed(), easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
   ).finished.finally(() => g.remove());
@@ -962,6 +1034,7 @@ function launchFx(it: Item) {
 /** Réduction : un fantôme de l'appli est aspiré dans son icône (effet génie). */
 function genieFx(it: Item) {
   if (reduceMotion() || hidden) return;
+  if (side !== "bottom") return squash(it); // génie de repli : dessiné pour le bas de l'écran
   const r = it.el.getBoundingClientRect();
   const W = Math.min(340, window.innerWidth * 0.3);
   const H = Math.min(r.top - 14, W * 0.62);
@@ -1102,11 +1175,7 @@ async function toggleStack(it: Item) {
   }
   stackEl.hidden = false;
   // Au-dessus de l'icône, sans sortir de l'écran (comme la grille des piles du Mac).
-  const r = it.el.getBoundingClientRect();
-  const w = stackEl.offsetWidth;
-  const h = stackEl.offsetHeight;
-  stackEl.style.left = `${Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2))}px`;
-  stackEl.style.top = `${Math.max(4, barRect.y - h - 12)}px`;
+  placeBeside(stackEl, anchorOf(it.el), 12);
   layout();
 }
 
@@ -1120,7 +1189,10 @@ function applyOptions(o: Partial<DockOptions>) {
   s.setProperty("--pad", `${PAD}px`);
   s.setProperty("--bg-opacity", String(Math.min(100, Math.max(0, opts.bgOpacity)) / 100));
   // Visible en capture / stream : pas de verre (il exige d'exclure la fenêtre des captures).
-  glass.set(!!opts.glass && !opts.captureVisible && !fullscreen, { blur: opts.glassBlur, refraction: opts.glassRefraction });
+  side = opts.position === "left" || opts.position === "right" ? opts.position : "bottom";
+  orient();
+  // Sur un côté, pas de Liquid Glass (l'arrière-plan capturé serait tourné) : fond translucide simple.
+  glass.set(!!opts.glass && !opts.captureVisible && !fullscreen && side === "bottom", { blur: opts.glassBlur, refraction: opts.glassRefraction });
   if (!opts.autohide) setHidden(false);
   else if (!hovered) setHidden(true);
   rebuild();
@@ -1212,6 +1284,7 @@ async function main() {
     if (!f) setTimeout(settle, 60); // fenêtre remontrée : on redessine pour de bon
   });
   window.addEventListener("resize", () => {
+    orient();
     kick();
     layout();
   });

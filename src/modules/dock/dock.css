@@ -127,11 +127,11 @@
 }
 /* Comme sur Mac : montée qui ralentit, chute qui accélère (gravité), petit tassement à l'atterrissage. */
 @keyframes bounce {
-  0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.65, 0.4, 1); }
-  44% { transform: translateY(-52%); animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.4); }
-  86% { transform: translateY(0) scale(1, 1); animation-timing-function: ease-out; }
-  92% { transform: translateY(0) scale(1.05, 0.93); animation-timing-function: ease-in-out; }
-  100% { transform: translateY(0) scale(1, 1); }
+  0% { translate: 0 0; animation-timing-function: cubic-bezier(0.2, 0.65, 0.4, 1); }
+  44% { translate: 0 -52%; animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.4); }
+  86% { translate: 0 0; transform: scale(1, 1); animation-timing-function: ease-out; }
+  92% { translate: 0 0; transform: scale(1.05, 0.93); animation-timing-function: ease-in-out; }
+  100% { translate: 0 0; transform: scale(1, 1); }
 }
 
 /* Séparateur (applis épinglées | applis ouvertes). */
@@ -665,4 +665,58 @@ html.repaint .glass-shell {
   height: 46%;
   object-fit: contain;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+/* ---------- Dock à gauche / à droite ----------
+   La barre est tournée d un quart de tour (#rot, voir dock.ts) ; les icônes sont redressées. */
+.rot {
+  pointer-events: none;
+}
+html.side-left .rot,
+html.side-right .rot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+html.side-left .item > :is(.ico, .ph, .min-box) {
+  rotate: -90deg;
+  transform-origin: 50% 50% !important;
+}
+html.side-right .item > :is(.ico, .ph, .min-box) {
+  rotate: 90deg;
+  transform-origin: 50% 50% !important;
+}
+html.side-left .tip {
+  transform: translate(-4px, -50%) scale(0.96);
+}
+html.side-left .tip.show {
+  transform: translate(0, -50%) scale(1);
+}
+html.side-right .tip {
+  transform: translate(calc(-100% + 4px), -50%) scale(0.96);
+}
+html.side-right .tip.show {
+  transform: translate(-100%, -50%) scale(1);
+}
+html.side-left .tip::after,
+html.side-right .tip::after {
+  bottom: auto;
+  top: 50%;
+  margin: -5px 0 0;
+}
+html.side-left .tip::after {
+  left: -5px;
+}
+html.side-right .tip::after {
+  left: auto;
+  right: -5px;
+}
+html.side-left .menu,
+html.side-left .previews {
+  transform-origin: left center;
+}
+html.side-right .menu,
+html.side-right .previews {
+  transform-origin: right center;
 }

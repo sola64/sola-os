@@ -572,7 +572,7 @@ const ISLAND_FIELDS: Field[] = [
   { key: "lyrics", kind: "switch", title: "Paroles synchronisées", sub: "LRCLIB, gratuit et sans compte : seuls l'artiste, le titre et la durée sont envoyés." },
   { key: "windowsNotifications", kind: "switch", title: "Notifications Windows", sub: "Discord, WhatsApp, mails… dans l'Island ou en bannières (voir « Style des notifications »). Rien n'est enregistré." },
   { key: "privacyAlerts", kind: "switch", title: "Alerte caméra / micro", sub: "Prévient quand une appli se met à filmer ou à écouter." },
-  { key: "bluetoothBattery", kind: "switch", title: "Batteries Bluetooth", sub: "Casques, souris, manettes : niveau dans l'onglet Appareils, alerte sous 15 %." },
+  { key: "bluetoothBattery", kind: "switch", title: "Batteries des accessoires", sub: "Casques, souris, manettes en Bluetooth ou à dongle USB (Logitech, Razer) : niveau dans l'onglet Appareils, alerte sous 15 %." },
   { key: "dualsenseFullMode", kind: "switch", title: "Batterie de la DualSense en Bluetooth", sub: "Nécessaire pour lire sa batterie, comme le fait Steam." },
   { key: "hideInFullscreen", kind: "switch", title: "S'effacer en plein écran", sub: "Jeux et vidéos en plein écran." },
   { key: "attachToMenubar", kind: "switch", title: "Encoche dans la barre des menus", sub: "L'Island se colle en haut, comme l'encoche d'un MacBook." },
@@ -761,7 +761,7 @@ const DOCK_FIELDS: { key: string; kind: "switch" | "range"; title: string; sub: 
   { key: "showMinimized", kind: "switch", title: "Fenêtres réduites", sub: "Une miniature de chaque fenêtre réduite, à droite du Dock (comme sur Mac)." },
   { key: "showRunning", kind: "switch", title: "Applis ouvertes", sub: "Affiche aussi les applis ouvertes non épinglées, après le séparateur." },
   { key: "hideWindowsTaskbar", kind: "switch", title: "Remplacer la barre des tâches Windows", sub: "Le Dock prend sa place. Elle revient si le Dock est désactivé ou Sola OS fermé." },
-  { key: "bottomMargin", kind: "range", title: "Distance au bas de l'écran", sub: "", min: 0, max: 24, step: 1, unit: "px" },
+  { key: "bottomMargin", kind: "range", title: "Distance au bord de l'écran", sub: "", min: 0, max: 24, step: 1, unit: "px" },
   { key: "bgOpacity", kind: "range", title: "Opacité du fond", sub: "Avec l'effet de verre : plus bas, plus de verre visible.", min: 0, max: 100, step: 5, unit: "%" },
   { key: "glass", kind: "switch", title: "Liquid Glass", sub: "Effet de verre sur ce qu'il y a derrière. L'élément devient invisible dans les captures d'écran." },
   { key: "captureVisible", kind: "switch", title: "Visible en capture et en stream", sub: "Apparaît dans les captures et les streams (Discord, OBS). Remplace le verre par un fond translucide." },
@@ -780,6 +780,20 @@ function renderDock() {
       switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div"))),
     ),
   ];
+  // Bord de l écran (comme dans les réglages du Dock sur Mac).
+  const pos = String(o.position ?? "bottom");
+  rows.push(h("div", { class: "row" },
+    h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Position à l'écran"), h("div", { class: "row-sub" }, "En bas, à gauche ou à droite. Sur un côté, le verre est remplacé par un fond translucide.")),
+    h("div", { class: "seg" }, ...([["left", "Gauche"], ["bottom", "En bas"], ["right", "Droite"]] as const).map(([k, label]) =>
+      h("button", {
+        class: k === pos ? "active" : "",
+        onclick: async () => {
+          if (k === pos) return;
+          await api.setModuleOptions("dock", { position: k });
+          await refresh();
+        },
+      }, label))),
+  ));
   let pending: Record<string, unknown> = {};
   let timer = 0;
   const send = (patch: Record<string, unknown>) => {
