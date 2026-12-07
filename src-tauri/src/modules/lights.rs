@@ -5,8 +5,8 @@
 //! sa barre de titre. Un clic envoie l'ordre à la fenêtre (WM_SYSCOMMAND) ; la petite fenêtre ne prend
 //! jamais le focus. Elle s'écarte pendant qu'on déplace la fenêtre.
 //!
-//! Seulement pour les fenêtres dont Windows dessine les boutons : les applis qui dessinent les leurs
-//! (navigateurs, Discord, VS Code…) les gardent. Jamais en plein écran.
+//! Aussi sur les applis qui dessinent leurs boutons (navigateurs, Electron…) quand elles disent où ils
+//! sont (WM_NCHITTEST) ; les autres gardent les leurs. Jamais en plein écran.
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -151,19 +151,24 @@ mod hook {
             if h.0.is_null() || own_process(h) || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
                 return None;
             }
-            let style = GetWindowLongW(h, GWL_STYLE) as u32;
-            if style & WS_CAPTION.0 != WS_CAPTION.0 || style & WS_SYSMENU.0 == 0 {
-                return None;
-            }
-            let class = class_of(h);
-            // Ces applis dessinent elles-mêmes leurs boutons : on n'y touche pas.
-            const OWN_BUTTONS: [&str; 5] = ["Chrome_WidgetWin", "MozillaWindowClass", "Tauri Window", "SunAwtFrame", "Qt5"];
-            if OWN_BUTTONS.iter().any(|c| class.starts_with(c)) {
-                return None;
-            }
             let mut cloaked = 0u32;
             let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
             if cloaked != 0 || crate::modules::hotcorners::fullscreen_app() {
+                return None;
+            }
+            let style = GetWindowLongW(h, GWL_STYLE) as u32;
+            if style & WS_SYSMENU.0 == 0 {
+                return None;
+            }
+            let class = class_of(h);
+            // Ces applis dessinent elles-mêmes leurs boutons (navigateurs, Electron…) : on les trouve
+            // en demandant à la fenêtre ce qu'il y a sous chaque point (comme Windows pour les
+            // dispositions d'ancrage). Celles qui ne répondent pas gardent leurs boutons.
+            const OWN_BUTTONS: [&str; 5] = ["Chrome_WidgetWin", "MozillaWindowClass", "Tauri Window", "SunAwtFrame", "Qt5"];
+            if OWN_BUTTONS.iter().any(|c| class.starts_with(c)) {
+                return drawn_buttons(h);
+            }
+            if style & WS_CAPTION.0 != WS_CAPTION.0 {
                 return None;
             }
             let mut b = RECT::default();
@@ -177,6 +182,52 @@ mod hook {
             GetWindowRect(h, &mut w).ok()?;
             Some(RECT { left: w.left + b.left, top: w.top + b.top, right: w.left + b.right, bottom: w.top + b.bottom })
         }
+    }
+
+    /// Boutons dessinés par l'appli : on part du coin en haut à droite de la fenêtre visible et on
+    /// demande à l'appli (WM_NCHITTEST) où s'arrêtent « Fermer », puis « Réduire ».
+    fn drawn_buttons(h: HWND) -> Option<RECT> {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
+        const HTMINBUTTON: usize = 8;
+        const HTMAXBUTTON: usize = 9;
+        const HTCLOSE: usize = 20;
+        let mut f = RECT::default();
+        unsafe {
+            DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut f as *mut _ as *mut _, std::mem::size_of::<RECT>() as u32).ok()?;
+        }
+        let hit = |x: i32, y: i32| -> usize {
+            let lp = ((y as u16 as u32) << 16 | (x as u16 as u32)) as isize;
+            let mut res = 0usize;
+            let ok = unsafe { SendMessageTimeoutW(h, WM_NCHITTEST, WPARAM(0), LPARAM(lp), SMTO_ABORTIFHUNG, 40, Some(&mut res)) };
+            if ok.0 == 0 {
+                0
+            } else {
+                res
+            }
+        };
+        let x = f.right - 6;
+        let y0 = f.top + 4;
+        if hit(x, y0) != HTCLOSE {
+            return None;
+        }
+        // Bas des boutons.
+        let mut bottom = y0;
+        while bottom < f.top + 90 && hit(x, bottom + 1) == HTCLOSE {
+            bottom += 1;
+        }
+        bottom += 1;
+        // Bord gauche de « Réduire ».
+        let ym = (f.top + bottom) / 2;
+        let mut left = x;
+        while left > f.right - 420 && matches!(hit(left - 2, ym), HTCLOSE | HTMAXBUTTON | HTMINBUTTON) {
+            left -= 2;
+        }
+        let (w, hgt) = (f.right - left, bottom - f.top);
+        if w < 90 || hgt < 18 {
+            return None;
+        }
+        Some(RECT { left, top: f.top, right: f.right, bottom })
     }
 
     /// Couleur de la barre de titre : le pixel juste à gauche des boutons.
