@@ -23,9 +23,10 @@ const AGE_KEY = "mascot-age";
 type Hat = "" | "santa" | "pumpkin" | "party";
 
 /** Accessoire du jour : Noël (1er au 26 décembre), Halloween (25 au 31 octobre), Nouvel An (31 décembre, 1er janvier). */
-function hatOf(d: Date): Hat {
+function hatOf(d: Date, birthday = ""): Hat {
   const m = d.getMonth() + 1;
   const day = d.getDate();
+  if (birthday && birthday === `${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`) return "party";
   if ((m === 12 && day === 31) || (m === 1 && day === 1)) return "party";
   if (m === 12 && day <= 26) return "santa";
   if (m === 10 && day >= 25) return "pumpkin";
@@ -84,7 +85,30 @@ interface Look {
   /** Recopie de l'iPhone : petit téléphone. */
   phone: boolean;
   extras: Extra[];
+  /** Moment de la journée : café le matin, yeux mi-clos le soir. */
+  day: "" | "morning" | "evening";
 }
+
+export interface MascotConfig {
+  notifs: boolean;
+  songs: boolean;
+  sneeze: boolean;
+  idle: boolean;
+  daypart: boolean;
+  size: string;
+  color: string;
+  /** « MM-JJ », ou vide. */
+  birthday: string;
+}
+
+const COLORS: Record<string, string> = {
+  white: "#f4f7ff",
+  pink: "#ffe1ea",
+  blue: "#dbe9ff",
+  mint: "#dcf7ea",
+  lavender: "#e9e1ff",
+  accent: "color-mix(in srgb, var(--sola-accent) 32%, #ffffff)",
+};
 
 const px = (x: number, y: number, fill: string) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}"/>`;
 
@@ -110,7 +134,8 @@ function svg(mood: Mood, blink: boolean, hat: Hat, look: Look) {
   const closed = blink || mood === "sleep" || look.petted || look.ears;
   const dx = closed ? 0 : look.x;
   for (const ex of [5, 11]) {
-    if (closed || mood === "worried") rects += px(ex + dx, 5, "var(--m-line)");
+    if (!closed && mood !== "worried" && look.day === "evening") rects += px(ex + dx, 5, "var(--m-line)") + `<rect x="${ex + dx}" y="4" width="1" height="1" fill="var(--m-line)" fill-opacity="0.35"/>`;
+    else if (closed || mood === "worried") rects += px(ex + dx, 5, "var(--m-line)");
     else rects += px(ex + dx, 4, "var(--m-line)") + px(ex + dx, 5, "var(--m-line)");
   }
   // Bouche triste : petit arc inversé.
@@ -168,6 +193,10 @@ export interface Mascot {
   /** Minuteur en minutes (0 = annuler). */
   timer: (minutes: number) => void;
   timerRunning: () => boolean;
+  /** Réglages de Petit nuage (Réglages › Barre des menus). */
+  config: (c: Partial<MascotConfig>) => void;
+  /** Nouveau morceau. */
+  song: (title: string, artist: string) => void;
   /** Nouvelle notification (il l'annonce, sauf pendant un jeu ou en mode Concentration). */
   notify: (app: string, title: string) => void;
   /** Un fichier glisse au-dessus de lui (il ouvre grand la bouche). */
@@ -211,7 +240,11 @@ export function initMascot(btn: HTMLElement): Mascot {
   timerEl.className = "m-timer";
   btn.append(timerEl);
   let input: MascotInput = { playing: false, weatherCode: null, temp: null, battery: null, online: true, events: [], tint: null, volume: null, iphone: false, focus: false };
-  const look: Look = { x: 0, petted: false, wear: "", ears: false, game: false, phone: false, extras: [] };
+  const look: Look = { x: 0, petted: false, wear: "", ears: false, game: false, phone: false, extras: [], day: "" };
+  let cfg: MascotConfig = { notifs: true, songs: true, sneeze: true, idle: true, daypart: true, size: "m", color: "white", birthday: "" };
+  let lastSong = "";
+  let angryUntil = 0;
+  const clicks: number[] = [];
   let idleSleep = false;
   let wasLoud = false;
   let wasMuted: boolean | null = null;
@@ -281,10 +314,23 @@ export function initMascot(btn: HTMLElement): Mascot {
     const c = input.weatherCode ?? -1;
     const rain = (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
     const snow = (c >= 71 && c <= 77) || c === 85 || c === 86;
-    hat = hatOf(new Date());
+    const nowD = new Date();
+    hat = hatOf(nowD, cfg.birthday);
+    const hr = nowD.getHours();
+    look.day = !cfg.daypart ? "" : hr >= 6 && hr < 10 ? "morning" : hr >= 20 && hr < 23 ? "evening" : "";
+    btn.dataset.day = cfg.daypart && hr >= 14 && hr < 18 ? "pm" : look.day;
+    btn.dataset.size = cfg.size;
+    // Anniversaire : une fois dans la journée.
+    if (hatOf(nowD) !== "party" && hat === "party" && localStorage.getItem("mascot-bday") !== nowD.toDateString()) {
+      localStorage.setItem("mascot-bday", nowD.toDateString());
+      jump();
+      window.setTimeout(() => say("Joyeux anniversaire !", 8000), 600);
+    }
     look.wear = input.temp == null ? "" : input.temp >= 30 ? "sunglasses" : input.temp <= 0 ? "scarf" : "";
     // Pendant la musique, le nuage prend (doucement) la couleur de la pochette.
-    if (mood === "music" && input.tint) btn.style.setProperty("--m-fill", `color-mix(in srgb, ${input.tint} 35%, #ffffff)`);
+    if (angryUntil > Date.now()) btn.style.setProperty("--m-fill", "#ff9a9a");
+    else if (mood === "music" && input.tint) btn.style.setProperty("--m-fill", `color-mix(in srgb, ${input.tint} 35%, #ffffff)`);
+    else if (mood !== "sad" && cfg.color !== "white" && COLORS[cfg.color]) btn.style.setProperty("--m-fill", COLORS[cfg.color]);
     else btn.style.removeProperty("--m-fill");
     const charging = !!input.battery?.charging;
     // Arc-en-ciel pendant une minute et demie quand la pluie s'arrête.
@@ -356,7 +402,7 @@ export function initMascot(btn: HTMLElement): Mascot {
     const day = now.toDateString();
     if (now.getHours() >= 6 && now.getHours() < 12 && localStorage.getItem("mascot-hello") !== day) {
       localStorage.setItem("mascot-hello", day);
-      say("Bonjour !");
+      say(cfg.daypart && now.getHours() < 10 ? "Bonjour… il me faut un café" : "Bonjour !");
     }
   };
   window.setInterval(() => { hello(); grow(); update(); }, 30_000);
@@ -379,6 +425,13 @@ export function initMascot(btn: HTMLElement): Mascot {
   // S'endort après 10 min sans clavier ni souris ; se réveille en sursaut au retour.
   window.setInterval(async () => {
     const idle = await invoke<number>("idle_seconds").catch(() => 0);
+    if (!cfg.idle) {
+      if (idleSleep) {
+        idleSleep = false;
+        update();
+      }
+      return;
+    }
     if (!idleSleep && idle >= 600) {
       say("Ouaaah…", 2500);
       window.setTimeout(() => {
@@ -396,7 +449,7 @@ export function initMascot(btn: HTMLElement): Mascot {
   // Atchoum ! de temps en temps (entre 25 et 45 min), sauf quand il dort.
   const sneeze = () => {
     window.setTimeout(() => {
-      if (mood !== "sleep") {
+      if (mood !== "sleep" && cfg.sneeze) {
         btn.classList.remove("sneeze");
         void btn.offsetWidth;
         btn.classList.add("sneeze");
@@ -483,6 +536,24 @@ export function initMascot(btn: HTMLElement): Mascot {
 
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
+    // Mini-jeu caché : 10 clics en moins de 4 secondes, il se fâche et rebondit partout.
+    const nowMs = Date.now();
+    clicks.push(nowMs);
+    while (clicks.length && nowMs - clicks[0] > 4000) clicks.shift();
+    if (clicks.length >= 10 && angryUntil < nowMs) {
+      clicks.length = 0;
+      angryUntil = nowMs + 4200;
+      btn.classList.add("angry");
+      update();
+      say("Grrr ! Arrête de me taper !", 4000);
+      window.setTimeout(() => {
+        btn.classList.remove("angry");
+        update();
+        say("Bon… je te pardonne.", 3000);
+      }, 4200);
+      return;
+    }
+    if (angryUntil > nowMs) return;
     btn.classList.remove("jump");
     void btn.offsetWidth;
     btn.classList.add("jump");
@@ -501,8 +572,21 @@ export function initMascot(btn: HTMLElement): Mascot {
     },
     timer,
     timerRunning: () => timerEnd > Date.now(),
+    config: (c: Partial<MascotConfig>) => {
+      cfg = { ...cfg, ...c };
+      update();
+    },
+    song: (title: string, artist: string) => {
+      const key = `${title}|${artist}`;
+      if (!title || key === lastSong) return;
+      const first = lastSong === "";
+      lastSong = key;
+      if (first || !cfg.songs || input.focus || mood === "sleep") return;
+      const t = `${title}${artist ? ` – ${artist}` : ""}`;
+      say(`♪ ${t.length > 40 ? `${t.slice(0, 39)}…` : t}`, 5000);
+    },
     notify: (app: string, title: string) => {
-      if (input.focus || mood === "sleep") return;
+      if (!cfg.notifs || input.focus || mood === "sleep") return;
       const t = title.length > 30 ? `${title.slice(0, 29)}…` : title;
       jump();
       say(t ? `${app} : ${t}` : app, 5000);

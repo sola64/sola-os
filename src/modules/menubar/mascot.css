@@ -278,3 +278,79 @@
   width: 11px;
   height: 6px;
 }
+
+/* Taille (Réglages › Barre des menus › Petit nuage). */
+.item.mascot[data-size="s"] .m-cloud {
+  width: 18px;
+  height: 10.6px;
+}
+.item.mascot[data-size="s"].hat .m-cloud {
+  height: 14.8px;
+}
+.item.mascot[data-size="l"] .m-cloud {
+  width: 30px;
+  height: 17.6px;
+}
+.item.mascot[data-size="l"].hat .m-cloud {
+  height: 24.7px;
+}
+/* Humeur de la journée : lent le matin, plein d'entrain l'après-midi, fatigué le soir. */
+.item.mascot[data-mood="idle"][data-day="morning"] .m-cloud {
+  animation-duration: 4.6s;
+}
+.item.mascot[data-mood="idle"][data-day="pm"] .m-cloud {
+  animation: m-hop 1.6s ease-in-out infinite;
+}
+@keyframes m-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  75% {
+    transform: translateY(-2.5px);
+  }
+}
+.item.mascot[data-mood="idle"][data-day="evening"] .m-cloud {
+  animation-duration: 5s;
+}
+/* Mini-jeu caché : tout rouge, il rebondit dans la barre. */
+.item.mascot.angry .m-cloud {
+  animation: m-rampage 1.4s ease-in-out infinite;
+}
+@keyframes m-rampage {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  15% {
+    transform: translate(-40px, -4px) rotate(-12deg);
+  }
+  30% {
+    transform: translate(-90px, 0) rotate(8deg);
+  }
+  50% {
+    transform: translate(-140px, -5px) rotate(-10deg);
+  }
+  70% {
+    transform: translate(-70px, 0) rotate(12deg);
+  }
+  85% {
+    transform: translate(-20px, -3px) rotate(-6deg);
+  }
+}
+/* Tasse de café le matin, posée à gauche du nuage (avec un filet de vapeur). */
+.m-cloud {
+  position: relative;
+}
+.item.mascot[data-day="morning"]:not([data-mood="sleep"]) .m-cloud::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  bottom: 0;
+  width: 6px;
+  height: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 8' shape-rendering='crispEdges'%3E%3Cpath d='M1 0h1v1H1zM2 1h1v1H2zM1 2h1v1H1z' fill='%23c9d2e6'/%3E%3Cpath d='M0 3h4v5H0z' fill='%23f4f7ff'/%3E%3Cpath d='M0 4h4v1H0z' fill='%238a5a3c'/%3E%3Cpath d='M4 4h1v3H4zM5 5h1v1H5z' fill='%23f4f7ff'/%3E%3C/svg%3E") center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}

@@ -874,7 +874,7 @@ function renderLauncher() {
 
 // ---------- Barre des menus ----------
 function renderMenubar() {
-  const m = snap.modules.find((x) => x.id === "menubar") as ModuleInfo<{ allScreens: boolean; reserveSpace: boolean; opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; mascot?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }> | undefined;
+  const m = snap.modules.find((x) => x.id === "menubar") as ModuleInfo<{ allScreens: boolean; reserveSpace: boolean; opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; mascot?: boolean; showNextEvent?: boolean; showTrayApps?: boolean; mascotNotifs?: boolean; mascotSongs?: boolean; mascotSneeze?: boolean; mascotIdle?: boolean; mascotDaypart?: boolean; mascotSize?: string; mascotColor?: string; mascotBirthday?: string }> | undefined;
   const box = $("menubar-options");
   if (!m) return box.replaceChildren();
   const o = m.options;
@@ -894,10 +894,47 @@ function renderMenubar() {
     row("Afficher les secondes", "", switchEl(o.showSeconds, (v) => set({ showSeconds: v }))),
     row("Pourcentage de batterie", "Sur les PC portables.", switchEl(o.showBatteryPercent, (v) => set({ showBatteryPercent: v }))),
     row("Météo", "La température et le temps qu'il fait, à côté de l'heure.", switchEl(o.showWeather !== false, (v) => set({ showWeather: v }))),
-    row("Petit nuage", "Une mascotte en pixel-art : elle danse avec la musique, se mouille quand il pleut, dort la nuit et te prévient si la batterie ou le réseau lâchent.", switchEl(o.mascot !== false, (v) => set({ mascot: v }))),
+    row("Petit nuage", "Une mascotte en pixel-art : elle danse avec la musique, se mouille quand il pleut, dort la nuit et te prévient si la batterie ou le réseau lâchent. Clic droit dessus : minuteur.", switchEl(o.mascot !== false, (v) => set({ mascot: v }))),
+    ...(o.mascot === false ? [] : mascotRows(o, set, row)),
     row("Applis en arrière-plan", "Discord, Steam… (les icônes près de l'horloge de Windows), avec la flèche des icônes cachées. Clic : ouvrir · clic droit : menu de l'appli.", switchEl(o.showTrayApps !== false, (v) => set({ showTrayApps: v }))),
     row("Prochain rendez-vous", "Ex. « Réunion · Dans 15 min », quand il commence dans moins de 2 h.", switchEl(o.showNextEvent !== false, (v) => set({ showNextEvent: v }))),
   );
+}
+
+/** Réglages de Petit nuage (affichés sous son interrupteur quand il est activé). */
+function mascotRows(
+  o: { mascotNotifs?: boolean; mascotSongs?: boolean; mascotSneeze?: boolean; mascotIdle?: boolean; mascotDaypart?: boolean; mascotSize?: string; mascotColor?: string; mascotBirthday?: string },
+  set: (patch: Record<string, unknown>) => void,
+  row: (title: string, sub: string, control: HTMLElement) => HTMLElement,
+): HTMLElement[] {
+  const pick = (cur: string, list: [string, string][], key: string) => {
+    const sel = h("select", { class: "select" }) as HTMLSelectElement;
+    for (const [v, label] of list) {
+      const op = h("option", { value: v }, label) as HTMLOptionElement;
+      op.selected = v === cur;
+      sel.append(op);
+    }
+    sel.addEventListener("change", () => set({ [key]: sel.value }));
+    return sel;
+  };
+  // Anniversaire : on ne garde que le jour et le mois (MM-JJ).
+  const bday = h("input", { class: "input", type: "date" }) as HTMLInputElement;
+  if (o.mascotBirthday) bday.value = `2000-${o.mascotBirthday}`;
+  bday.addEventListener("change", () => set({ mascotBirthday: bday.value ? bday.value.slice(5) : "" }));
+  const sub = (r: HTMLElement) => {
+    r.classList.add("sub-row");
+    return r;
+  };
+  return [
+    sub(row("Taille", "", pick(o.mascotSize ?? "m", [["s", "Petite"], ["m", "Normale"], ["l", "Grande"]], "mascotSize"))),
+    sub(row("Couleur", "Pendant la musique, il prend la couleur de la pochette.", pick(o.mascotColor ?? "white", [["white", "Blanc"], ["pink", "Rose"], ["blue", "Bleu"], ["mint", "Menthe"], ["lavender", "Lavande"], ["accent", "Couleur d'accent"]], "mascotColor"))),
+    sub(row("Annonce les notifications", "« Discord : Salut » dans une bulle (jamais en mode Concentration).", switchEl(o.mascotNotifs !== false, (v) => set({ mascotNotifs: v })))),
+    sub(row("Annonce les chansons", "« ♪ Titre – Artiste » quand le morceau change.", switchEl(o.mascotSongs !== false, (v) => set({ mascotSongs: v })))),
+    sub(row("S'endort quand tu t'absentes", "Après 10 minutes sans clavier ni souris.", switchEl(o.mascotIdle !== false, (v) => set({ mascotIdle: v })))),
+    sub(row("Humeur de la journée", "Café le matin, en forme l'après-midi, fatigué le soir.", switchEl(o.mascotDaypart !== false, (v) => set({ mascotDaypart: v })))),
+    sub(row("Éternuements", "« Atchoum ! » de temps en temps.", switchEl(o.mascotSneeze !== false, (v) => set({ mascotSneeze: v })))),
+    sub(row("Ton anniversaire", "Ce jour-là : chapeau de fête et confettis.", bday)),
+  ];
 }
 
 // ---------- Coins actifs ----------

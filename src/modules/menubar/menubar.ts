@@ -13,7 +13,7 @@ import type { CalendarEvent, Weather } from "../../core/api";
 
 hydrateIcons();
 
-interface Options { opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; mascot?: boolean; showNextEvent?: boolean; showTrayApps?: boolean }
+interface Options { opacity: number; showDate: boolean; showSeconds: boolean; showBatteryPercent: boolean; showWeather?: boolean; mascot?: boolean; showNextEvent?: boolean; showTrayApps?: boolean; mascotNotifs?: boolean; mascotSongs?: boolean; mascotSneeze?: boolean; mascotIdle?: boolean; mascotDaypart?: boolean; mascotSize?: string; mascotColor?: string; mascotBirthday?: string }
 interface Active { name: string; exe: string; hwnd: string }
 interface Status {
   battery: { percent: number; charging: boolean; saver: boolean } | null;
@@ -1278,6 +1278,16 @@ function mascotSync() {
 }
 function mascotSync2() {
   $("mascot").hidden = opts.mascot === false;
+  mascot.config({
+    notifs: opts.mascotNotifs !== false,
+    songs: opts.mascotSongs !== false,
+    sneeze: opts.mascotSneeze !== false,
+    idle: opts.mascotIdle !== false,
+    daypart: opts.mascotDaypart !== false,
+    size: opts.mascotSize ?? "m",
+    color: opts.mascotColor ?? "white",
+    birthday: opts.mascotBirthday ?? "",
+  });
   mascot.feed({
     playing: !!music?.playing,
     weatherCode: barWeather?.code ?? null,
@@ -1553,7 +1563,11 @@ async function main() {
   renderVolume();
 
   // Écouter avant de lire : une pochette envoyée pendant le démarrage n'est plus perdue.
-  await on<MusicState>(EVENTS.music, (m) => { music = m; renderMusicItem(); });
+  await on<MusicState>(EVENTS.music, (m) => {
+    music = m;
+    if (m.playing) mascot.song(m.title, m.artist);
+    renderMusicItem();
+  });
   await on<{ dataUrl: string | null }>(EVENTS.musicArt, (x) => setArt(x.dataUrl));
   music = await api.musicState();
   const art = await api.musicArt();
