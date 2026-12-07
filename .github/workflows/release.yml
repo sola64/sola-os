@@ -66,6 +66,28 @@ jobs:
         if: steps.version.outputs.skip == 'false'
         run: npm ci
 
+      # Son de la recopie de l'iPhone : décodeur AAC de FFmpeg (sola_aac.dll). En cas d'échec, la
+      # publication continue : Sola marche alors normalement, avec une recopie sans le son.
+      - uses: msys2/setup-msys2@v2
+        if: steps.version.outputs.skip == 'false'
+        continue-on-error: true
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc make diffutils tar xz curl
+
+      - uses: actions/cache@v4
+        if: steps.version.outputs.skip == 'false'
+        with:
+          path: .aac-build/out
+          key: aac-ffmpeg-7.1.1-${{ hashFiles('scripts/build-aac.sh') }}
+
+      - name: Décodeur audio (FFmpeg AAC)
+        if: steps.version.outputs.skip == 'false'
+        continue-on-error: true
+        shell: msys2 {0}
+        run: bash scripts/build-aac.sh
+
       - name: Construire, signer et publier
         if: steps.version.outputs.skip == 'false'
         uses: tauri-apps/tauri-action@v0

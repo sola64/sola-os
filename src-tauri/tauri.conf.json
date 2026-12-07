@@ -24,6 +24,9 @@
   },
   "bundle": {
     "active": true,
+    "resources": [
+      "aac/*"
+    ],
     "targets": [
       "nsis"
     ],

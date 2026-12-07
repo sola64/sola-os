@@ -1,7 +1,8 @@
 // Recopie de l'iPhone : reçoit le flux H.264 du récepteur AirPlay de Sola (côté Rust) et le
 // décode avec le décodeur matériel du navigateur (WebCodecs). Messages binaires :
 // 0 = image (octet 1 : image clé), 1 = config vidéo (largeur, hauteur, avcC), 2 = fin,
-// 3 = iPhone verrouillé (le flux s'arrête), 4 = reprise.
+// 3 = iPhone verrouillé (le flux s'arrête), 4 = reprise, 5 = son (flottants stéréo après 4 octets),
+// 6 = volume de l'iPhone (gain en flottant après 4 octets).
 import "../styles/base.css";
 import "./iphone.css";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -255,6 +256,59 @@ $("pin").addEventListener("click", () => {
   setTimeout(() => winEl.classList.remove("flash"), 900);
 });
 
+// ---------------------------------------------------------------- son
+
+let actx: AudioContext | null = null;
+let gain: GainNode | null = null;
+let volume = 1;
+let next = 0;
+
+function audio() {
+  if (!actx) {
+    actx = new AudioContext({ sampleRate: 44_100, latencyHint: "interactive" });
+    gain = actx.createGain();
+    gain.gain.value = volume;
+    gain.connect(actx.destination);
+    next = 0;
+  }
+  if (actx.state === "suspended") void actx.resume();
+  return actx;
+}
+
+/** Trames d'environ 11 ms mises bout à bout, avec une petite réserve pour absorber les à-coups du Wi-Fi. */
+function play(m: Uint8Array) {
+  const n = (m.byteLength - 4) >> 3;
+  if (n <= 0) return;
+  const pcm = new Float32Array(m.slice(4, 4 + n * 8).buffer);
+  const ctx = audio();
+  const buf = ctx.createBuffer(2, n, 44_100);
+  const l = buf.getChannelData(0);
+  const r = buf.getChannelData(1);
+  for (let i = 0; i < n; i++) {
+    l[i] = pcm[2 * i];
+    r[i] = pcm[2 * i + 1];
+  }
+  const now = ctx.currentTime;
+  if (next < now + 0.02) next = now + 0.08; // départ ou trou : on reprend avec 80 ms d'avance
+  if (next > now + 0.4) return; // trop de retard accumulé : on saute cette trame
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(gain!);
+  src.start(next);
+  next += buf.duration;
+}
+
+function setVolume(v: number) {
+  volume = v;
+  if (actx && gain) gain.gain.setTargetAtTime(v, actx.currentTime, 0.05);
+}
+
+function stopAudio() {
+  void actx?.close();
+  actx = null;
+  gain = null;
+}
+
 // ---------------------------------------------------------------- ouverture / fermeture
 
 function enter() {
@@ -290,6 +344,7 @@ function handle(m: Uint8Array) {
         /* déjà fermé */
       }
       decoder = null;
+      stopAudio();
       winEl.classList.remove("in");
       winEl.classList.add("out");
       // Une fois cachée (côté Sola), la fenêtre repart propre pour la prochaine recopie.
@@ -297,6 +352,12 @@ function handle(m: Uint8Array) {
         screenEl.classList.remove("locked");
         $("wait").classList.remove("gone");
       }, 300);
+      break;
+    case 5:
+      play(m);
+      break;
+    case 6:
+      setVolume(new DataView(m.buffer, m.byteOffset, m.byteLength).getFloat32(4, true));
       break;
     case 3:
       screenEl.classList.add("locked");

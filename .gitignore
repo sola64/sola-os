@@ -9,3 +9,6 @@ mesures/
 src/dev-mock/
 *.key
 .env
+.aac-build/
+src-tauri/aac/*.dll
+src-tauri/aac/FFmpeg-LGPL-2.1.txt

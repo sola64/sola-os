@@ -377,6 +377,11 @@ pub fn attach(channel: Channel<InvokeResponseBody>) {
     *sh.channel.lock().unwrap() = Some(channel);
 }
 
+/// Son décodé (message 5) ou volume (message 6), depuis iphone_audio.rs.
+pub fn send_audio(msg: Vec<u8>) {
+    send(msg);
+}
+
 fn send(msg: Vec<u8>) {
     let ch = shared().channel.lock().unwrap().clone();
     if let Some(ch) = ch {
@@ -398,6 +403,10 @@ struct Conn {
     ed_theirs: Option<VerifyingKey>,
     keymsg: Option<[u8; 164]>,
     aeskey: Option<[u8; 16]>,
+    /// IV du son (AES-CBC), donné au premier SETUP.
+    eiv: Option<[u8; 16]>,
+    /// Réception du son en cours (coupée au TEARDOWN du son ou en fin de session).
+    audio: Option<Arc<AtomicBool>>,
     /// Sockets audio / horloge gardées ouvertes le temps de la session.
     keep: Vec<UdpSocket>,
 }
@@ -522,6 +531,8 @@ impl Conn {
             ed_theirs: None,
             keymsg: None,
             aeskey: None,
+            eiv: None,
+            audio: None,
             keep: vec![],
         }
     }
@@ -548,6 +559,9 @@ impl Conn {
         }
         let had_session = self.aeskey.is_some();
         self.alive.store(false, Ordering::SeqCst);
+        if let Some(a) = self.audio.take() {
+            a.store(false, Ordering::SeqCst);
+        }
         if had_session {
             ended(&self.app);
         }
@@ -592,13 +606,27 @@ impl Conn {
                         !streams.is_empty()
                             && streams.iter().all(|s| uint(s.as_dictionary().and_then(|d| d.get("type"))) == Some(96))
                     });
+                if let Some(a) = self.audio.take() {
+                    a.store(false, Ordering::SeqCst);
+                }
                 if !only_audio {
                     self.alive.store(false, Ordering::SeqCst);
                     ended(&self.app);
                 }
                 Response::ok()
             }
-            // /feedback (battement de cœur), SET_PARAMETER, FLUSH, /audioMode…
+            // Volume de l'iPhone (boutons latéraux) : « volume: -12.5 » en dB, de -30 à 0 (-144 = muet).
+            ("SET_PARAMETER", _) => {
+                let body = String::from_utf8_lossy(&req.body);
+                if let Some(db) = body.lines().find_map(|l| l.strip_prefix("volume:")).and_then(|v| v.trim().parse::<f32>().ok()) {
+                    let gain = if db <= -30.0 { 0.0 } else { 10f32.powf(db / 20.0) };
+                    let mut m = vec![6, 0, 0, 0];
+                    m.extend_from_slice(&gain.to_le_bytes());
+                    send(m);
+                }
+                Response::ok()
+            }
+            // /feedback (battement de cœur), FLUSH, /audioMode…
             _ => Response::ok(),
         }
     }
@@ -737,7 +765,7 @@ impl Conn {
         };
         let mut res = Dictionary::new();
 
-        if let (Some(ekey), Some(_eiv)) = (req.get("ekey").and_then(|v| v.as_data()), req.get("eiv").and_then(|v| v.as_data())) {
+        if let (Some(ekey), Some(eiv)) = (req.get("ekey").and_then(|v| v.as_data()), req.get("eiv").and_then(|v| v.as_data())) {
             let Some(mut km) = self.keymsg else { return Response::err(400, "Bad Request") };
             if ekey.len() != 72 {
                 return Response::err(400, "Bad Request");
@@ -750,6 +778,11 @@ impl Conn {
                 key = sha512_16(&[&key, &secret]);
             }
             self.aeskey = Some(key);
+            if eiv.len() == 16 {
+                let mut iv = [0u8; 16];
+                iv.copy_from_slice(eiv);
+                self.eiv = Some(iv);
+            }
             let name = req.get("name").and_then(|v| v.as_string()).unwrap_or("iPhone").to_string();
             *shared().client.lock().unwrap() = Some(name.clone());
             emit_state(&self.app);
@@ -798,7 +831,7 @@ impl Conn {
                         out.push(Value::Dictionary(r));
                     }
                     Some(96) => {
-                        // Son : pas encore lu, mais les ports doivent exister pour que l'iPhone continue.
+                        // Son (AAC-ELD chiffré) : voir iphone_audio.rs.
                         let data = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok();
                         let ctrl = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok();
                         let p = |s: &Option<UdpSocket>| s.as_ref().and_then(|s| s.local_addr().ok()).map(|a| a.port() as u64).unwrap_or(0);
@@ -807,8 +840,21 @@ impl Conn {
                         r.insert("dataPort".into(), Value::Integer(p(&data).into()));
                         r.insert("controlPort".into(), Value::Integer(p(&ctrl).into()));
                         out.push(Value::Dictionary(r));
-                        self.keep.extend(data);
-                        self.keep.extend(ctrl);
+                        if let Some(a) = self.audio.take() {
+                            a.store(false, Ordering::SeqCst);
+                        }
+                        match (data, ctrl, self.aeskey, self.eiv) {
+                            (Some(data), Some(ctrl), Some(key), Some(iv)) => {
+                                let flag = Arc::new(AtomicBool::new(true));
+                                self.audio = Some(flag.clone());
+                                let ct = uint(sd.get("ct")).unwrap_or(0);
+                                super::iphone_audio::start(self.app.clone(), data, ctrl, key, iv, ct, flag);
+                            }
+                            (data, ctrl, ..) => {
+                                self.keep.extend(data);
+                                self.keep.extend(ctrl);
+                            }
+                        }
                     }
                     _ => {}
                 }

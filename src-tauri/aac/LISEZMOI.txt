@@ -1,0 +1,4 @@
+Le décodeur audio de la recopie de l'iPhone (sola_aac.dll) est compilé ici par la publication GitHub
+(scripts/build-aac.sh). Il contient le décodeur AAC de FFmpeg (https://ffmpeg.org), sous licence
+LGPL 2.1 ou ultérieure ; sa source et celle de l'enveloppe (vendor/aac/sola_aac.c) sont publiques.
+Sans ce fichier, Sola fonctionne normalement : la recopie de l'iPhone est seulement muette.
