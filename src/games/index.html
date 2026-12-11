@@ -8,6 +8,7 @@
   </head>
   <body>
     <div class="app" id="app">
+      <div class="ambient" id="ambient"></div>
       <aside class="side" data-tauri-drag-region>
         <div class="lights">
           <button class="l close" id="w-close" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg></button>
@@ -54,6 +55,7 @@
         <section class="view on" data-view="games">
           <div class="scroll" id="scroll">
             <div class="hero" id="hero"></div>
+            <div id="resume"></div>
             <div class="shelf-head"><h2 id="shelf-title">Tous les jeux</h2><span id="shelf-count"></span></div>
             <div class="grid" id="grid"></div>
             <div class="empty" id="empty" hidden></div>

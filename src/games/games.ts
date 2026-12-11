@@ -6,6 +6,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, on, onModuleOptions } from "../core/api";
 import { initTheme } from "../core/theme";
+import { artColor } from "../core/artcolor";
 
 import i_grid from "@phosphor-icons/core/regular/squares-four.svg?raw";
 import i_star from "@phosphor-icons/core/regular/star.svg?raw";
@@ -38,6 +39,7 @@ const ICONS: Record<string, string> = {
 
 interface Game {
   id: string; name: string; store: string; cover: string | null; hero: string | null; logo: string | null; iconPath: string;
+  titleLogo: string | null; wide: string | null;
   favorite: boolean; hidden: boolean; custom: boolean; total: number; last: number; dir: string;
 }
 interface Boost { active: boolean; powerPlan: boolean; timer: boolean; priority: boolean; noHighPlan: boolean }
@@ -46,17 +48,28 @@ interface Session { game: string; start: number; secs: number }
 interface Stats { games: Record<string, { total: number; last: number }>; sessions: Session[] }
 interface Opts { boost: boolean; boostPriority: boolean; discord: boolean; discordAppId: string; pad: boolean; showHidden: boolean }
 
-const STORES: Record<string, { name: string; color: string }> = {
-  steam: { name: "Steam", color: "#66c0f4" },
-  epic: { name: "Epic Games", color: "#e8e8e8" },
-  riot: { name: "Riot Games", color: "#ff4655" },
-  xbox: { name: "Xbox", color: "#5dc21e" },
-  ubisoft: { name: "Ubisoft Connect", color: "#3d8bff" },
-  gog: { name: "GOG", color: "#b35cf0" },
-  ea: { name: "EA app", color: "#ff5a4f" },
-  battlenet: { name: "Battle.net", color: "#29a8ff" },
-  custom: { name: "Ajoutés à la main", color: "#ffb347" },
+// Logos des lanceurs : Simple Icons (CC0), en une couleur.
+import b_steam from "./brands/steam.svg?raw";
+import b_epic from "./brands/epicgames.svg?raw";
+import b_riot from "./brands/riotgames.svg?raw";
+import b_xbox from "./brands/xbox.svg?raw";
+import b_ubisoft from "./brands/ubisoft.svg?raw";
+import b_gog from "./brands/gogdotcom.svg?raw";
+import b_ea from "./brands/ea.svg?raw";
+import b_bnet from "./brands/battledotnet.svg?raw";
+
+const STORES: Record<string, { name: string; color: string; icon: string }> = {
+  steam: { name: "Steam", color: "#66c0f4", icon: b_steam },
+  epic: { name: "Epic Games", color: "#e8e8e8", icon: b_epic },
+  riot: { name: "Riot Games", color: "#ff4655", icon: b_riot },
+  xbox: { name: "Xbox", color: "#5dc21e", icon: b_xbox },
+  ubisoft: { name: "Ubisoft Connect", color: "#3d8bff", icon: b_ubisoft },
+  gog: { name: "GOG", color: "#b35cf0", icon: b_gog },
+  ea: { name: "EA app", color: "#ff5a4f", icon: b_ea },
+  battlenet: { name: "Battle.net", color: "#29a8ff", icon: b_bnet },
+  custom: { name: "Ajoutés à la main", color: "#ffb347", icon: i_pad },
 };
+const brand = (store: string, cls = "brand-ic") => h("i", { class: cls, html: (STORES[store]?.icon ?? i_pad).replace(/<title>.*?<\/title>/, "") });
 
 const $ = (id: string) => document.getElementById(id)!;
 const win = getCurrentWindow();
@@ -144,8 +157,8 @@ function renderStores() {
   const counts = new Map<string, number>();
   for (const g of visible()) counts.set(g.store, (counts.get(g.store) ?? 0) + 1);
   const btn = (id: string, name: string, n: number, color: string) =>
-    h("button", { class: `store${store === id ? " on" : ""}`, onclick: () => { store = store === id ? "" : id; setView(["library", "favorites", "recent"].includes(view) ? view : "library"); } },
-      h("span", { class: "dot", style: `background:${color}` }), h("span", { class: "s-name" }, name), h("span", { class: "s-n" }, String(n)));
+    h("button", { class: `store${store === id ? " on" : ""}`, style: `--brand:${color}`, onclick: () => { store = store === id ? "" : id; setView(["library", "favorites", "recent"].includes(view) ? view : "library"); } },
+      brand(id), h("span", { class: "s-name" }, name), h("span", { class: "s-n" }, String(n)));
   $("stores").replaceChildren(
     ...Object.entries(STORES).filter(([id]) => counts.get(id)).map(([id, s]) => btn(id, s.name, counts.get(id)!, s.color)),
   );
@@ -159,66 +172,112 @@ function renderRunning() {
 }
 
 // ---------------------------------------------------------------- jaquettes
-function cover(g: Game, big = false) {
-  const box = h("div", { class: `cover${g.cover ? "" : " none"}` });
-  if (g.cover) {
-    const img = h("img", { src: src(g.cover), alt: "", loading: "lazy", draggable: "false" }) as HTMLImageElement;
-    img.addEventListener("error", () => { img.remove(); box.classList.add("none"); fallback(box, g, big); });
-    box.append(img);
-  } else fallback(box, g, big);
+function img(path: string, cls = "", onFail?: () => void) {
+  const i = h("img", { src: src(path), alt: "", draggable: "false", class: cls, decoding: "async" }) as HTMLImageElement;
+  i.addEventListener("load", () => i.classList.add("in"));
+  if (onFail) i.addEventListener("error", onFail);
+  return i;
+}
+
+function cover(g: Game) {
+  const box = h("div", { class: "cover", style: `--tint:${STORES[g.store]?.color ?? "#888"}` });
+  const fb = () => { box.replaceChildren(); fallback(box, g); };
+  if (g.cover) box.append(img(g.cover, "art", fb), h("i", { class: "shine" }));
+  else fallback(box, g);
   return box;
 }
 
-/** Pas de jaquette : dégradé aux couleurs du lanceur, logo du jeu ou icône de l'exe, et le nom. */
-function fallback(box: HTMLElement, g: Game, big: boolean) {
-  const c = STORES[g.store]?.color ?? "#888";
-  box.style.setProperty("--tint", c);
+/** Pas de jaquette : le logo du jeu (ou son icône) sur un fond à sa couleur. */
+function fallback(box: HTMLElement, g: Game) {
+  box.classList.add("none");
+  if (g.titleLogo) {
+    box.append(h("div", { class: "fb-logo" }, img(g.titleLogo)), h("i", { class: "shine" }));
+    return;
+  }
   const art = h("div", { class: "fb-art" });
-  const title = h("div", { class: "fb-name" }, g.name);
-  box.append(art, title);
-  const put = (p: string | null) => { if (p) art.replaceChildren(h("img", { src: src(p), alt: "", draggable: "false" })); else art.replaceChildren(ic("pad")); };
+  box.append(art, h("div", { class: "fb-name" }, g.name), h("i", { class: "shine" }));
+  const put = (p: string | null) => art.replaceChildren(p ? img(p) : ic("pad"));
   if (g.logo) return put(g.logo);
   if (!g.iconPath) return put(null);
   if (icons.has(g.iconPath)) return put(icons.get(g.iconPath)!);
-  art.replaceChildren(ic("pad"));
+  put(null);
   void invoke<string | null>("games_icon", { path: g.iconPath }).then((p) => { icons.set(g.iconPath, p); put(p); }).catch(() => {});
-  void big;
+}
+
+/** Inclinaison 3D de la jaquette sous la souris. */
+function tilt(card: HTMLElement) {
+  const c = () => card.querySelector<HTMLElement>(".cover");
+  card.addEventListener("pointermove", (e) => {
+    const el = c(); if (!el) return;
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+    el.style.setProperty("--rx", `${(-y * 10).toFixed(2)}deg`);
+    el.style.setProperty("--ry", `${(x * 12).toFixed(2)}deg`);
+    el.style.setProperty("--mx", `${((x + 0.5) * 100).toFixed(1)}%`);
+    el.style.setProperty("--my", `${((y + 0.5) * 100).toFixed(1)}%`);
+  });
+  card.addEventListener("pointerleave", () => { const el = c(); el?.style.removeProperty("--rx"); el?.style.removeProperty("--ry"); });
 }
 
 // ---------------------------------------------------------------- bibliothèque
+function gameCard(g: Game) {
+  const live = g.id === snap.running;
+  const card = h("button", { class: `card${g.id === selected ? " sel" : ""}${g.hidden ? " hid" : ""}${live ? " live" : ""}`, "data-id": g.id, title: g.name },
+    h("div", { class: "c-wrap" }, cover(g),
+      g.favorite ? h("span", { class: "c-fav" }, ic("starf")) : "",
+      live ? h("span", { class: "c-live" }, h("span", { class: "pulse" }), "En cours") : "",
+      h("span", { class: "c-play" }, ic("play"))),
+    h("div", { class: "c-meta" },
+      h("div", { class: "c-name" }, g.name),
+      h("div", { class: "c-sub" }, brand(g.store, "c-brand"), g.total ? dur(g.total, true) : g.last ? ago(g.last) : "Jamais joué")),
+  );
+  card.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest(".c-play")) return void play(g); select(g.id); });
+  card.addEventListener("dblclick", () => void play(g));
+  card.addEventListener("focus", () => select(g.id));
+  card.addEventListener("contextmenu", (e) => { e.preventDefault(); menu(g, e.clientX, e.clientY); });
+  tilt(card);
+  return card;
+}
+
+/** « Reprendre » : les derniers jeux lancés, en grandes vignettes. */
+function resumeRow(gs: Game[]) {
+  const recent = gs.filter((g) => g.last).sort((a, b) => b.last - a.last).slice(0, 4);
+  if (recent.length < 2) return null;
+  return h("div", { class: "resume" },
+    ...recent.map((g) => {
+      const bg = g.wide ?? g.hero ?? g.cover;
+      const card = h("button", { class: `wide${g.id === snap.running ? " live" : ""}`, "data-id": g.id, style: `--tint:${STORES[g.store]?.color}` },
+        bg ? img(bg, `w-bg${g.wide ? "" : " blur"}`) : h("div", { class: "w-bg grad" }),
+        !g.wide && g.titleLogo ? h("div", { class: "w-logo" }, img(g.titleLogo)) : "",
+        h("div", { class: "w-meta" },
+          h("span", { class: "w-name" }, g.name),
+          h("span", { class: "w-sub" }, g.id === snap.running ? "En cours" : `${ago(g.last)} · ${dur(g.total, true)}`)),
+        h("span", { class: "c-play" }, ic("play")),
+      );
+      card.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest(".c-play")) return void play(g); select(g.id); $("scroll").scrollTo({ top: 0, behavior: "smooth" }); });
+      card.addEventListener("dblclick", () => void play(g));
+      card.addEventListener("contextmenu", (e) => { e.preventDefault(); menu(g, e.clientX, e.clientY); });
+      return card;
+    }));
+}
+
 function renderGames() {
   const gs = list();
+  const q = ($("q") as HTMLInputElement).value.trim();
   const titles: Record<string, string> = { library: "Tous les jeux", favorites: "Favoris", recent: "Joués récemment" };
   $("shelf-title").textContent = store ? STORES[store]?.name ?? titles[view] : titles[view];
   $("shelf-count").textContent = gs.length ? String(gs.length) : "";
   if (!gs.some((g) => g.id === selected)) {
-    const recent = [...visible()].filter((g) => g.last).sort((a, b) => b.last - a.last)[0];
-    selected = (snap.running ?? (gs.includes(recent!) ? recent?.id : undefined)) ?? gs[0]?.id ?? "";
+    const recent = [...gs].filter((g) => g.last).sort((a, b) => b.last - a.last)[0];
+    selected = (gs.some((g) => g.id === snap.running) ? snap.running : recent?.id) ?? gs[0]?.id ?? "";
   }
   renderHero();
-  const grid = $("grid");
-  grid.replaceChildren(
-    ...gs.map((g) => {
-      const card = h("button", { class: `card${g.id === selected ? " sel" : ""}${g.hidden ? " hid" : ""}${g.id === snap.running ? " live" : ""}`, "data-id": g.id, title: g.name },
-        cover(g),
-        h("div", { class: "c-meta" }, h("div", { class: "c-name" }, g.name), h("div", { class: "c-sub" }, g.id === snap.running ? "En cours" : g.total ? dur(g.total, true) : STORES[g.store]?.name ?? "")),
-        g.favorite ? h("span", { class: "c-fav" }, ic("starf")) : "",
-        h("span", { class: "c-play" }, ic("play")),
-      );
-      card.addEventListener("click", (e) => {
-        if ((e.target as HTMLElement).closest(".c-play")) return play(g);
-        select(g.id);
-      });
-      card.addEventListener("dblclick", () => play(g));
-      card.addEventListener("focus", () => select(g.id, false));
-      card.addEventListener("contextmenu", (e) => { e.preventDefault(); menu(g, e.clientX, e.clientY); });
-      return card;
-    }),
-  );
+  const resume = view === "library" && !store && !q ? resumeRow(gs) : null;
+  $("resume").replaceChildren(...(resume ? [h("div", { class: "shelf-head" }, h("h2", {}, "Reprendre")), resume] : []));
+  $("grid").replaceChildren(...gs.map(gameCard));
   const empty = $("empty");
   empty.hidden = gs.length > 0;
   if (!gs.length) {
-    const q = ($("q") as HTMLInputElement).value.trim();
     empty.replaceChildren(
       ic("pad", "big-ic"),
       h("div", { class: "e-title" }, q ? `Aucun jeu ne s'appelle « ${q} »` : view === "favorites" ? "Pas encore de favoris" : view === "recent" ? "Aucune partie pour l'instant" : "Aucun jeu trouvé"),
@@ -228,38 +287,60 @@ function renderGames() {
   }
 }
 
-function select(id: string, scroll = true) {
+function select(id: string) {
   if (selected === id) return;
   selected = id;
   document.querySelectorAll(".card").forEach((c) => c.classList.toggle("sel", (c as HTMLElement).dataset.id === id));
   renderHero();
-  void scroll;
+}
+
+/** Couleur de l'ambiance : la teinte dominante de la jaquette du jeu choisi. */
+let tintFor = "";
+function ambient(g: Game) {
+  const bgImg = g.hero ?? g.cover;
+  const amb = $("ambient");
+  if (amb.dataset.id !== g.id) {
+    amb.dataset.id = g.id;
+    const layer = h("div", { class: "amb-layer", style: bgImg ? `background-image:url("${src(bgImg)}")` : "" });
+    amb.append(layer);
+    requestAnimationFrame(() => layer.classList.add("in"));
+    setTimeout(() => { while (amb.children.length > 1) amb.firstElementChild!.remove(); }, 900);
+  }
+  if (tintFor === g.id) return;
+  tintFor = g.id;
+  const pick = g.cover ?? g.titleLogo ?? g.hero;
+  const fallbackTint = STORES[g.store]?.color ?? "#888";
+  if (!pick) return void document.documentElement.style.setProperty("--game", fallbackTint);
+  void artColor(src(pick)).then((c) => { if (tintFor === g.id) document.documentElement.style.setProperty("--game", c ?? fallbackTint); });
 }
 
 function renderHero() {
   const g = snap.games.find((x) => x.id === selected);
   const hero = $("hero");
   if (!g) return hero.replaceChildren();
+  ambient(g);
   const live = g.id === snap.running;
-  const bg = g.hero ?? g.cover;
   const st = STORES[g.store];
+  const banner = g.hero ?? g.cover;
+  const title = g.titleLogo
+    ? h("div", { class: "h-logo" }, img(g.titleLogo, "", () => { hero.querySelector(".h-logo")?.replaceWith(h("h1", {}, g.name)); }))
+    : h("h1", {}, g.name);
   hero.replaceChildren(
-    h("div", { class: `h-bg${g.hero ? "" : " blur"}`, style: bg ? `background-image:url("${src(bg)}")` : `--tint:${st?.color ?? "#888"}` }),
+    banner
+      ? h("div", { class: `h-bg${g.hero ? "" : " blur"}`, style: `background-image:url("${src(banner)}")` })
+      : h("div", { class: "h-bg deco", style: g.titleLogo ? `--logo:url("${src(g.titleLogo)}")` : "" }),
     h("div", { class: "h-shade" }),
     h("div", { class: "h-body" },
-      h("div", { class: "h-cover" }, cover(g, true)),
-      h("div", { class: "h-text" },
-        h("div", { class: "h-store" }, h("span", { class: "dot", style: `background:${st?.color}` }), st?.name ?? g.store),
-        h("h1", {}, g.name),
-        h("div", { class: "h-facts" },
-          h("div", {}, h("b", {}, dur(g.total)), h("span", {}, "Temps de jeu")),
-          h("div", {}, h("b", {}, live ? "Maintenant" : ago(g.last) || "—"), h("span", {}, "Dernière partie")),
-        ),
-        h("div", { class: "h-actions" },
-          h("button", { class: `play${live ? " live" : ""}`, onclick: () => play(g) }, ic("play"), live ? "En cours" : "Jouer"),
-          h("button", { class: `round${g.favorite ? " on" : ""}`, title: g.favorite ? "Retirer des favoris" : "Ajouter aux favoris", onclick: () => fav(g) }, ic(g.favorite ? "starf" : "star")),
-          h("button", { class: "round", title: "Plus", onclick: (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(g, r.left, r.bottom + 6); } }, ic("more")),
-        ),
+      title,
+      h("div", { class: "h-chips" },
+        h("span", { class: "chip", style: `--brand:${st?.color}` }, brand(g.store), st?.name ?? g.store),
+        h("span", { class: "chip" }, ic("clock"), g.total ? dur(g.total) : "Jamais joué"),
+        live ? h("span", { class: "chip live" }, h("span", { class: "pulse" }), "En cours") : g.last ? h("span", { class: "chip" }, ago(g.last)) : "",
+      ),
+      h("div", { class: "h-actions" },
+        h("button", { class: `play${live ? " live" : ""}`, onclick: () => play(g) }, ic("play"), live ? "En cours" : "Jouer"),
+        h("button", { class: `round${g.favorite ? " on" : ""}`, title: g.favorite ? "Retirer des favoris" : "Ajouter aux favoris", onclick: () => fav(g) }, ic(g.favorite ? "starf" : "star")),
+        h("button", { class: "round", title: "Plus", onclick: (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(g, r.left, r.bottom + 6); } }, ic("more")),
       ),
     ),
   );
@@ -600,7 +681,13 @@ const reload = () => { clearTimeout(pending); pending = window.setTimeout(() => 
 void on("games://changed", reload);
 void on<string | null>("games://running", (id) => { snap.running = id; reload(); });
 void on("games://show", () => { void load(); const a = $("app"); a.classList.remove("pop"); void a.offsetWidth; a.classList.add("pop"); });
-void on<string>("games://page", (p) => { if (ORDER.includes(p)) setView(p); });
+void on<string>("games://page", (p) => {
+  // « stats » ou « library:steam:730 » (un onglet, puis un jeu choisi).
+  const [v, ...rest] = p.split(":");
+  const id = rest.join(":");
+  if (id) { selected = id; tintFor = ""; }
+  if (ORDER.includes(v)) setView(v);
+});
 void onModuleOptions<Opts>("games", (o) => { opts = o; });
 hydrate();
 void load();

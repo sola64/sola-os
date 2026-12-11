@@ -194,8 +194,16 @@ pub fn hero_path(app: &AppHandle, id: &str) -> PathBuf {
     dir(app).join("covers").join(format!("{}-hero.jpg", safe(id)))
 }
 
+pub fn logo_path(app: &AppHandle, id: &str) -> PathBuf {
+    dir(app).join("covers").join(format!("{}-logo.png", safe(id)))
+}
+
+pub fn wide_path(app: &AppHandle, id: &str) -> PathBuf {
+    dir(app).join("covers").join(format!("{}-wide.jpg", safe(id)))
+}
+
 fn download(url: &str, to: &PathBuf) -> bool {
-    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).user_agent("SolaOS/0.2").build();
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).user_agent("SolaOS/0.2 (lanceur de jeux)").build();
     let Ok(r) = agent.get(url).call() else { return false };
     let mut buf = Vec::new();
     use std::io::Read;
@@ -205,19 +213,55 @@ fn download(url: &str, to: &PathBuf) -> bool {
     std::fs::write(to, buf).is_ok()
 }
 
-fn steam_art(app: u32, kind: &str, to: &PathBuf) -> bool {
+/// Adresses des images d'un jeu Steam (les jeux récents les rangent dans des dossiers à part).
+fn steam_assets(app: u32) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let input = format!(
+        r#"{{"ids":[{{"appid":{app}}}],"context":{{"language":"french","country_code":"FR"}},"data_request":{{"include_assets":true}}}}"#
+    );
+    let enc: String = input.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={enc}");
+    let Ok(t) = crate::services::winrt::http_get(&url) else { return out };
+    let Ok(j) = serde_json::from_str::<serde_json::Value>(&t) else { return out };
+    let a = &j["response"]["store_items"][0]["assets"];
+    let Some(fmt) = a["asset_url_format"].as_str() else { return out };
+    for (key, kind) in [("library_capsule", "library_600x900.jpg"), ("library_hero", "library_hero.jpg"), ("library_logo", "logo.png"), ("header", "header.jpg")] {
+        if let Some(f) = a[key].as_str() {
+            out.insert(kind.to_string(), format!("https://shared.cloudflare.steamstatic.com/store_item_assets/{}", fmt.replace("${FILENAME}", f)));
+        }
+    }
+    out
+}
+
+/// Image d'un jeu Steam : `kind` = « library_600x900.jpg », « library_hero.jpg », « logo.png », « header.jpg ».
+fn steam_art(app: u32, kind: &str, to: &PathBuf, assets: &HashMap<String, String>) -> bool {
+    if to.exists() {
+        return true;
+    }
     // D'abord le cache local de Steam (aucun téléchargement).
     if let Some(root) = scan::steam_root() {
         let cache = root.join("appcache").join("librarycache");
-        for p in [cache.join(app.to_string()).join(format!("{kind}.jpg")), cache.join(format!("{app}_{kind}.jpg"))] {
+        let own = cache.join(app.to_string());
+        let mut spots = vec![own.join(kind), cache.join(format!("{app}_{kind}"))];
+        // Steam récent : une image par sous-dossier (« <app>/<empreinte>/logo.png »).
+        let names = if kind == "header.jpg" { vec!["header.jpg", "library_header.jpg"] } else { vec![kind] };
+        if let Ok(rd) = std::fs::read_dir(&own) {
+            for d in rd.flatten().filter(|d| d.path().is_dir()) {
+                spots.extend(names.iter().map(|n| d.path().join(n)));
+            }
+        }
+        for p in spots {
             if p.exists() && std::fs::copy(&p, to).is_ok() {
                 return true;
             }
         }
     }
+    if assets.get(kind).is_some_and(|u| download(u, to)) {
+        return true;
+    }
     [
-        format!("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{app}/{kind}.jpg"),
-        format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app}/{kind}.jpg"),
+        format!("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{app}/{kind}"),
+        format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app}/{kind}"),
     ]
     .iter()
     .any(|u| download(u, to))
@@ -227,7 +271,7 @@ fn simplify(s: &str) -> String {
     s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// Jeu hors Steam : on cherche le même nom dans la boutique Steam pour emprunter sa jaquette.
+/// Jeu hors Steam : on cherche le même nom dans la boutique Steam pour emprunter ses images.
 fn steam_lookup(name: &str) -> Option<u32> {
     let q: String = name.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
     let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l=french&cc=FR", q.split_whitespace().collect::<Vec<_>>().join("+"));
@@ -240,24 +284,53 @@ fn steam_lookup(name: &str) -> Option<u32> {
     })
 }
 
-/// Récupère les jaquettes manquantes (une fois ; les échecs sont retentés au prochain démarrage).
+/// Pas sur Steam (Valorant, League of Legends…) : l'image de l'article Wikipédia du jeu.
+/// Un logo vectoriel devient le logo du jeu, une affiche devient sa jaquette.
+fn wikipedia_art(app: &AppHandle, g: &Game) -> bool {
+    for title in [format!("{} (video game)", g.name), g.name.clone()] {
+        let url = format!("https://en.wikipedia.org/api/rest_v1/page/summary/{}", title.replace(' ', "_"));
+        let Ok(t) = crate::services::winrt::http_get(&url) else { continue };
+        let Ok(j) = serde_json::from_str::<serde_json::Value>(&t) else { continue };
+        let about_game = j["description"].as_str().is_some_and(|d| d.to_lowercase().contains("game"));
+        let Some(img) = j["originalimage"]["source"].as_str().filter(|_| about_game) else { continue };
+        let to = if img.contains(".svg/") { logo_path(app, &g.id) } else { cover_path(app, &g.id) };
+        return download(img, &to);
+    }
+    false
+}
+
+/// Récupère les images manquantes (jaquette, bannière, logo, vignette large).
+/// Un jeu sans rien de trouvé n'est recherché à nouveau qu'au bout d'une semaine.
 fn covers(app: &AppHandle) {
     let mut changed = 0;
     for g in games() {
-        let cover = cover_path(app, &g.id);
-        if cover.exists() {
+        let (cover, hero, logo, wide) = (cover_path(app, &g.id), hero_path(app, &g.id), logo_path(app, &g.id), wide_path(app, &g.id));
+        let miss = dir(app).join("covers").join(format!("{}.none", safe(&g.id)));
+        // Tout est là (le logo, et la jaquette ou la bannière ; plus la vignette large pour Steam).
+        if logo.exists() && (cover.exists() || hero.exists()) && (g.steam_app.is_none() || wide.exists()) {
             continue;
         }
-        let steam_id = g.steam_app.or_else(|| steam_lookup(&g.name));
-        let ok = match steam_id {
+        if miss.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().unwrap_or_default().as_secs() < 7 * 86400) {
+            continue;
+        }
+        let before = [&cover, &hero, &logo, &wide].iter().filter(|p| p.exists()).count();
+        match g.steam_app.or_else(|| steam_lookup(&g.name)) {
             Some(id) => {
-                let ok = steam_art(id, "library_600x900", &cover);
-                steam_art(id, "library_hero", &hero_path(app, &g.id));
-                ok
+                let assets = steam_assets(id);
+                steam_art(id, "library_600x900.jpg", &cover, &assets);
+                steam_art(id, "library_hero.jpg", &hero, &assets);
+                steam_art(id, "logo.png", &logo, &assets);
+                steam_art(id, "header.jpg", &wide, &assets);
             }
-            None => false,
-        };
-        if ok {
+            None => {
+                wikipedia_art(app, &g);
+            }
+        }
+        let after = [&cover, &hero, &logo, &wide].iter().filter(|p| p.exists()).count();
+        if after == before {
+            let _ = std::fs::write(&miss, b"");
+        }
+        if after > before {
             changed += 1;
             if changed % 6 == 0 {
                 let _ = app.emit(CHANGED_EVENT, ());
@@ -325,6 +398,9 @@ pub struct GameView {
     pub cover: Option<String>,
     pub hero: Option<String>,
     pub logo: Option<String>,
+    /// Logo du titre (image transparente), vignette large (pour « Reprendre »).
+    pub title_logo: Option<String>,
+    pub wide: Option<String>,
     pub icon_path: String,
     pub favorite: bool,
     pub hidden: bool,
@@ -346,6 +422,8 @@ pub fn views(app: &AppHandle) -> Vec<GameView> {
             GameView {
                 cover: some(cover_path(app, &g.id)),
                 hero: some(hero_path(app, &g.id)),
+                title_logo: some(logo_path(app, &g.id)),
+                wide: some(wide_path(app, &g.id)),
                 logo: (!g.logo.is_empty()).then(|| g.logo.clone()),
                 favorite: lib.favorites.contains(&g.id),
                 hidden: lib.hidden.contains(&g.id),
