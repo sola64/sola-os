@@ -31,6 +31,7 @@ pub mod details;
 pub mod iconshape;
 pub mod devices;
 pub mod favorites;
+pub mod games;
 pub mod lyrics;
 pub mod clipboard;
 pub mod music;

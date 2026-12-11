@@ -114,6 +114,7 @@ function search(raw: string): Item[] {
       run: () => { bump(`set:${uri}`); return invoke("launcher_open", { target: uri }).then(done); } }, m);
   }
   const sola: [string, () => void][] = [
+    ["Sola Launcher (jeux)", () => void invoke("games_open")],
     ["Réglages de Sola OS", () => void api.openSettings()],
     ["Quitter Sola OS", () => void api.quit()],
   ];

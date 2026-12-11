@@ -257,6 +257,7 @@ $("logo").addEventListener("click", (e) =>
   openMenu("logo", e.currentTarget as HTMLElement, [
     { label: "À propos de Sola OS", run: () => void invoke("open_settings_page", { page: "about" }) },
     { label: "À propos de ce PC", run: () => void invoke("about_open") },
+    { label: "Sola Launcher (jeux)", run: () => void invoke("games_open") },
     "sep",
     { label: "Réglages de Sola OS…", run: () => void api.openSettings() },
     { label: "Paramètres Windows…", kbd: "⊞ I", run: () => open("ms-settings:") },

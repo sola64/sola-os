@@ -1628,3 +1628,106 @@ pub fn iphone_attach(channel: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody
 pub fn iphone_disconnect() {
     crate::services::iphone::disconnect(&crate::modules::screens::app());
 }
+
+// ---------- Sola Launcher (jeux) ----------
+
+/// Ouvre la fenêtre du Sola Launcher (active le module s'il était éteint).
+#[tauri::command]
+pub async fn games_open() {
+    games_show(crate::modules::screens::app());
+}
+
+/// Ouvre le Launcher sur un onglet (library, stats, boost, settings…).
+pub fn games_show_page(app: &AppHandle, page: &str) {
+    games_show(app);
+    if !page.is_empty() {
+        use tauri::Emitter;
+        let _ = app.emit_to(crate::modules::window_label(crate::modules::games::ID).as_str(), "games://page", page.to_string());
+    }
+}
+
+/// Hors du thread de l'interface.
+pub fn games_show(app: &AppHandle) {
+    let on = config::get(app).modules.get(crate::modules::games::ID).is_some_and(|m| m.enabled);
+    if !on {
+        let _ = modules::set_enabled(app, crate::modules::games::ID, true);
+    }
+    crate::modules::screens::on_main(app, crate::modules::games::show);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GamesSnapshot {
+    games: Vec<crate::services::games::GameView>,
+    running: Option<String>,
+    boost: crate::services::games::boost::BoostState,
+}
+
+#[tauri::command]
+pub async fn games_list() -> GamesSnapshot {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || GamesSnapshot {
+        games: crate::services::games::views(app),
+        running: crate::services::games::tracker::current(),
+        boost: crate::services::games::boost::state(),
+    })
+    .await
+    .unwrap_or(GamesSnapshot { games: vec![], running: None, boost: Default::default() })
+}
+
+#[tauri::command]
+pub async fn games_rescan() {
+    let app = crate::modules::screens::app();
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::games::rescan(app)).await;
+}
+
+#[tauri::command]
+pub async fn games_launch(id: String) -> Result<(), String> {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || crate::services::games::launch(app, &id)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn games_set(id: String, favorite: Option<bool>, hidden: Option<bool>) {
+    crate::services::games::set_flag(crate::modules::screens::app(), &id, favorite, hidden);
+}
+
+#[tauri::command]
+pub async fn games_add() -> Option<String> {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || crate::services::games::add_custom(app)).await.ok().flatten()
+}
+
+#[tauri::command]
+pub async fn games_remove(id: String) {
+    let app = crate::modules::screens::app();
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::games::remove_custom(app, &id)).await;
+}
+
+#[tauri::command]
+pub async fn games_rename(id: String, name: String) {
+    let app = crate::modules::screens::app();
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::services::games::rename(app, &id, &name)).await;
+}
+
+#[tauri::command]
+pub fn games_stats() -> crate::services::games::Stats {
+    crate::services::games::stats(crate::modules::screens::app())
+}
+
+/// Icône de l'exe d'un jeu (fichier PNG en cache).
+#[tauri::command]
+pub async fn games_icon(path: String) -> Option<String> {
+    let app = crate::modules::screens::app();
+    tauri::async_runtime::spawn_blocking(move || wins::app_icon(app, &path)).await.ok().flatten()
+}
+
+/// Dossier du jeu dans l'Explorateur.
+#[tauri::command]
+pub fn games_folder(id: String) -> Result<(), String> {
+    let g = crate::services::games::games().into_iter().find(|g| g.id == id).ok_or("Jeu introuvable")?;
+    if g.dir.is_empty() {
+        return Err("Dossier inconnu".into());
+    }
+    crate::services::games::shell_open(&g.dir, "", "")
+}

@@ -30,6 +30,13 @@ pub fn run() {
                 app.exit(0);
                 return;
             }
+            // « --games » (raccourci « Sola Launcher ») : la bibliothèque de jeux ; « --games=stats » : un onglet.
+            if let Some(a) = args.iter().find(|a| a.starts_with("--games")) {
+                let page = a.strip_prefix("--games=").unwrap_or("").to_string();
+                let app = app.clone();
+                std::thread::spawn(move || commands::games_show_page(&app, &page));
+                return;
+            }
             settings::open_async(app);
         }))
         .plugin(tauri_plugin_autostart::init(
@@ -68,6 +75,17 @@ pub fn run() {
             commands::notif_center_list,
             commands::launchpad_toggle,
             commands::about_open,
+            commands::games_open,
+            commands::games_list,
+            commands::games_rescan,
+            commands::games_launch,
+            commands::games_set,
+            commands::games_add,
+            commands::games_remove,
+            commands::games_rename,
+            commands::games_stats,
+            commands::games_icon,
+            commands::games_folder,
             commands::iphone_get,
             commands::iphone_set,
             commands::iphone_attach,
@@ -315,6 +333,7 @@ pub fn run() {
     app.run(|app, event| {
         // Fermeture : on rend la barre des tâches Windows et la place réservée par le Dock.
         if let RunEvent::Exit = event {
+            services::games::boost::off(app); // plan d'alimentation d'origine remis
             modules::dock::cleanup(app);
             modules::menubar::cleanup(app);
             return;

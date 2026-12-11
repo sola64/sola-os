@@ -1613,6 +1613,7 @@ h2,
   gap: 8px;
 }
 .module-icon[data-id="mission"] { --tile: linear-gradient(160deg, #5e5ce6, #3634a3); }
+.module-icon[data-id="games"] { --tile: linear-gradient(160deg, #ffb347, #f0782f); }
 
 /* ---------- À propos (comme « À propos de ce Mac ») ---------- */
 .nav-item[data-page="about"] { --tile: linear-gradient(160deg, #a1a1a6, #7c7c80); }

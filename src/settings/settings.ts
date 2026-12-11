@@ -73,6 +73,7 @@ const ICONS: Record<string, string> = {
   mission: "nav-mission",
   screensaver: "nav-screensaver",
   lights: "nav-lights",
+  games: "nav-games",
 }
 
 // ---------- navigation ----------

@@ -1,0 +1,606 @@
+// Sola Launcher : la bibliothèque de jeux (jaquettes, temps de jeu, statistiques, Boost, réglages).
+// Tout se fait aussi à la manette : croix / stick pour bouger, A jouer, Y favori, LB/RB onglets, B retour.
+import "../styles/base.css";
+import "./games.css";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { api, on, onModuleOptions } from "../core/api";
+import { initTheme } from "../core/theme";
+
+import i_grid from "@phosphor-icons/core/regular/squares-four.svg?raw";
+import i_star from "@phosphor-icons/core/regular/star.svg?raw";
+import i_starf from "@phosphor-icons/core/fill/star-fill.svg?raw";
+import i_clock from "@phosphor-icons/core/regular/clock-counter-clockwise.svg?raw";
+import i_chart from "@phosphor-icons/core/regular/chart-bar.svg?raw";
+import i_bolt from "@phosphor-icons/core/regular/lightning.svg?raw";
+import i_boltf from "@phosphor-icons/core/fill/lightning-fill.svg?raw";
+import i_gear from "@phosphor-icons/core/regular/gear-six.svg?raw";
+import i_plus from "@phosphor-icons/core/regular/plus.svg?raw";
+import i_search from "@phosphor-icons/core/regular/magnifying-glass.svg?raw";
+import i_refresh from "@phosphor-icons/core/regular/arrow-clockwise.svg?raw";
+import i_play from "@phosphor-icons/core/fill/play-fill.svg?raw";
+import i_folder from "@phosphor-icons/core/regular/folder-open.svg?raw";
+import i_hide from "@phosphor-icons/core/regular/eye-slash.svg?raw";
+import i_show from "@phosphor-icons/core/regular/eye.svg?raw";
+import i_trash from "@phosphor-icons/core/regular/trash.svg?raw";
+import i_more from "@phosphor-icons/core/regular/dots-three-outline.svg?raw";
+import i_pad from "@phosphor-icons/core/fill/game-controller-fill.svg?raw";
+import i_pen from "@phosphor-icons/core/regular/pencil-simple.svg?raw";
+import i_trophy from "@phosphor-icons/core/regular/trophy.svg?raw";
+import i_fire from "@phosphor-icons/core/regular/fire.svg?raw";
+import i_discord from "@phosphor-icons/core/regular/discord-logo.svg?raw";
+
+const ICONS: Record<string, string> = {
+  grid: i_grid, star: i_star, starf: i_starf, clock: i_clock, chart: i_chart, bolt: i_bolt, boltf: i_boltf, gear: i_gear,
+  plus: i_plus, search: i_search, refresh: i_refresh, play: i_play, folder: i_folder, hide: i_hide, show: i_show,
+  trash: i_trash, more: i_more, pad: i_pad, pen: i_pen, trophy: i_trophy, fire: i_fire, discord: i_discord,
+};
+
+interface Game {
+  id: string; name: string; store: string; cover: string | null; hero: string | null; logo: string | null; iconPath: string;
+  favorite: boolean; hidden: boolean; custom: boolean; total: number; last: number; dir: string;
+}
+interface Boost { active: boolean; powerPlan: boolean; timer: boolean; priority: boolean; noHighPlan: boolean }
+interface Snap { games: Game[]; running: string | null; boost: Boost }
+interface Session { game: string; start: number; secs: number }
+interface Stats { games: Record<string, { total: number; last: number }>; sessions: Session[] }
+interface Opts { boost: boolean; boostPriority: boolean; discord: boolean; discordAppId: string; pad: boolean; showHidden: boolean }
+
+const STORES: Record<string, { name: string; color: string }> = {
+  steam: { name: "Steam", color: "#66c0f4" },
+  epic: { name: "Epic Games", color: "#e8e8e8" },
+  riot: { name: "Riot Games", color: "#ff4655" },
+  xbox: { name: "Xbox", color: "#5dc21e" },
+  ubisoft: { name: "Ubisoft Connect", color: "#3d8bff" },
+  gog: { name: "GOG", color: "#b35cf0" },
+  ea: { name: "EA app", color: "#ff5a4f" },
+  battlenet: { name: "Battle.net", color: "#29a8ff" },
+  custom: { name: "Ajoutés à la main", color: "#ffb347" },
+};
+
+const $ = (id: string) => document.getElementById(id)!;
+const win = getCurrentWindow();
+void initTheme();
+
+function h(tag: string, attrs: Record<string, unknown> = {}, ...kids: (Node | string | null | undefined | false)[]) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v as EventListener);
+    else if (k === "html") e.innerHTML = String(v);
+    else e.setAttribute(k, String(v));
+  }
+  for (const k of kids) if (k !== null && k !== undefined && k !== false) e.append(k);
+  return e;
+}
+const ic = (name: string, cls = "ic") => h("i", { class: cls, html: ICONS[name] ?? "" });
+const hydrate = (root: ParentNode = document) =>
+  root.querySelectorAll<HTMLElement>("i[data-icon]").forEach((e) => { e.innerHTML = ICONS[e.dataset.icon!] ?? ""; e.classList.add("ic"); });
+
+// ---------------------------------------------------------------- formats
+const dur = (s: number, short = false) => {
+  if (s < 60) return s > 0 ? "< 1 min" : "Jamais joué";
+  const hrs = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  if (hrs >= 100 || (short && hrs >= 10)) return `${hrs} h`;
+  return hrs ? `${hrs} h ${String(m).padStart(2, "0")}` : `${m} min`;
+};
+const ago = (t: number) => {
+  if (!t) return "";
+  const d = Math.floor((Date.now() / 1000 - t) / 86400);
+  if (d <= 0) return "Aujourd'hui";
+  if (d === 1) return "Hier";
+  if (d < 7) return `Il y a ${d} jours`;
+  if (d < 31) return `Il y a ${Math.round(d / 7)} sem.`;
+  return new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: d > 330 ? "numeric" : undefined });
+};
+const src = (p: string | null) => (p ? convertFileSrc(p) : "");
+
+function toast(msg: string) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout((t as unknown as { _t: number })._t);
+  (t as unknown as { _t: number })._t = window.setTimeout(() => t.classList.remove("on"), 2600);
+}
+
+// ---------------------------------------------------------------- état
+let snap: Snap = { games: [], running: null, boost: { active: false, powerPlan: false, timer: false, priority: false, noHighPlan: false } };
+let opts: Opts = { boost: true, boostPriority: false, discord: false, discordAppId: "", pad: true, showHidden: false };
+let view = "library";
+let store = "";
+let selected = "";
+const icons = new Map<string, string | null>();
+
+async function load() {
+  [snap, opts] = await Promise.all([invoke<Snap>("games_list"), api.moduleOptions<Opts>("games").catch(() => opts)]);
+  render();
+}
+
+const visible = () => snap.games.filter((g) => opts.showHidden || !g.hidden);
+
+function list(): Game[] {
+  const q = (($("q") as HTMLInputElement).value || "").trim().toLowerCase();
+  let gs = visible();
+  if (store) gs = gs.filter((g) => g.store === store);
+  if (view === "favorites") gs = gs.filter((g) => g.favorite);
+  if (q) gs = gs.filter((g) => g.name.toLowerCase().includes(q));
+  if (view === "recent") gs = gs.filter((g) => g.last).sort((a, b) => b.last - a.last);
+  else gs = [...gs].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name, "fr"));
+  return gs;
+}
+
+function render() {
+  const all = visible();
+  $("count").textContent = `${all.length} jeu${all.length > 1 ? "x" : ""}`;
+  renderStores();
+  renderRunning();
+  if (["library", "favorites", "recent"].includes(view)) renderGames();
+  else if (view === "stats") void renderStats();
+  else if (view === "boost") renderBoost();
+  else if (view === "settings") renderSettings();
+}
+
+function renderStores() {
+  const counts = new Map<string, number>();
+  for (const g of visible()) counts.set(g.store, (counts.get(g.store) ?? 0) + 1);
+  const btn = (id: string, name: string, n: number, color: string) =>
+    h("button", { class: `store${store === id ? " on" : ""}`, onclick: () => { store = store === id ? "" : id; setView(["library", "favorites", "recent"].includes(view) ? view : "library"); } },
+      h("span", { class: "dot", style: `background:${color}` }), h("span", { class: "s-name" }, name), h("span", { class: "s-n" }, String(n)));
+  $("stores").replaceChildren(
+    ...Object.entries(STORES).filter(([id]) => counts.get(id)).map(([id, s]) => btn(id, s.name, counts.get(id)!, s.color)),
+  );
+}
+
+function renderRunning() {
+  const r = $("running");
+  const g = snap.games.find((x) => x.id === snap.running);
+  r.hidden = !g;
+  if (g) r.replaceChildren(h("span", { class: "pulse" }), `En jeu : ${g.name}`, snap.boost.active ? h("span", { class: "b-on" }, ic("boltf"), "Boost") : "");
+}
+
+// ---------------------------------------------------------------- jaquettes
+function cover(g: Game, big = false) {
+  const box = h("div", { class: `cover${g.cover ? "" : " none"}` });
+  if (g.cover) {
+    const img = h("img", { src: src(g.cover), alt: "", loading: "lazy", draggable: "false" }) as HTMLImageElement;
+    img.addEventListener("error", () => { img.remove(); box.classList.add("none"); fallback(box, g, big); });
+    box.append(img);
+  } else fallback(box, g, big);
+  return box;
+}
+
+/** Pas de jaquette : dégradé aux couleurs du lanceur, logo du jeu ou icône de l'exe, et le nom. */
+function fallback(box: HTMLElement, g: Game, big: boolean) {
+  const c = STORES[g.store]?.color ?? "#888";
+  box.style.setProperty("--tint", c);
+  const art = h("div", { class: "fb-art" });
+  const title = h("div", { class: "fb-name" }, g.name);
+  box.append(art, title);
+  const put = (p: string | null) => { if (p) art.replaceChildren(h("img", { src: src(p), alt: "", draggable: "false" })); else art.replaceChildren(ic("pad")); };
+  if (g.logo) return put(g.logo);
+  if (!g.iconPath) return put(null);
+  if (icons.has(g.iconPath)) return put(icons.get(g.iconPath)!);
+  art.replaceChildren(ic("pad"));
+  void invoke<string | null>("games_icon", { path: g.iconPath }).then((p) => { icons.set(g.iconPath, p); put(p); }).catch(() => {});
+  void big;
+}
+
+// ---------------------------------------------------------------- bibliothèque
+function renderGames() {
+  const gs = list();
+  const titles: Record<string, string> = { library: "Tous les jeux", favorites: "Favoris", recent: "Joués récemment" };
+  $("shelf-title").textContent = store ? STORES[store]?.name ?? titles[view] : titles[view];
+  $("shelf-count").textContent = gs.length ? String(gs.length) : "";
+  if (!gs.some((g) => g.id === selected)) {
+    const recent = [...visible()].filter((g) => g.last).sort((a, b) => b.last - a.last)[0];
+    selected = (snap.running ?? (gs.includes(recent!) ? recent?.id : undefined)) ?? gs[0]?.id ?? "";
+  }
+  renderHero();
+  const grid = $("grid");
+  grid.replaceChildren(
+    ...gs.map((g) => {
+      const card = h("button", { class: `card${g.id === selected ? " sel" : ""}${g.hidden ? " hid" : ""}${g.id === snap.running ? " live" : ""}`, "data-id": g.id, title: g.name },
+        cover(g),
+        h("div", { class: "c-meta" }, h("div", { class: "c-name" }, g.name), h("div", { class: "c-sub" }, g.id === snap.running ? "En cours" : g.total ? dur(g.total, true) : STORES[g.store]?.name ?? "")),
+        g.favorite ? h("span", { class: "c-fav" }, ic("starf")) : "",
+        h("span", { class: "c-play" }, ic("play")),
+      );
+      card.addEventListener("click", (e) => {
+        if ((e.target as HTMLElement).closest(".c-play")) return play(g);
+        select(g.id);
+      });
+      card.addEventListener("dblclick", () => play(g));
+      card.addEventListener("focus", () => select(g.id, false));
+      card.addEventListener("contextmenu", (e) => { e.preventDefault(); menu(g, e.clientX, e.clientY); });
+      return card;
+    }),
+  );
+  const empty = $("empty");
+  empty.hidden = gs.length > 0;
+  if (!gs.length) {
+    const q = ($("q") as HTMLInputElement).value.trim();
+    empty.replaceChildren(
+      ic("pad", "big-ic"),
+      h("div", { class: "e-title" }, q ? `Aucun jeu ne s'appelle « ${q} »` : view === "favorites" ? "Pas encore de favoris" : view === "recent" ? "Aucune partie pour l'instant" : "Aucun jeu trouvé"),
+      h("div", { class: "e-sub" }, view === "favorites" ? "Clic droit sur un jeu (ou Y à la manette) pour l'ajouter." : "Les jeux Steam, Epic, Riot, Xbox, Ubisoft, GOG, EA et Battle.net sont trouvés tout seuls. Sinon, ajoute-le à la main."),
+      view === "library" && !q ? h("button", { class: "btn", onclick: add }, ic("plus"), "Ajouter un jeu") : "",
+    );
+  }
+}
+
+function select(id: string, scroll = true) {
+  if (selected === id) return;
+  selected = id;
+  document.querySelectorAll(".card").forEach((c) => c.classList.toggle("sel", (c as HTMLElement).dataset.id === id));
+  renderHero();
+  void scroll;
+}
+
+function renderHero() {
+  const g = snap.games.find((x) => x.id === selected);
+  const hero = $("hero");
+  if (!g) return hero.replaceChildren();
+  const live = g.id === snap.running;
+  const bg = g.hero ?? g.cover;
+  const st = STORES[g.store];
+  hero.replaceChildren(
+    h("div", { class: `h-bg${g.hero ? "" : " blur"}`, style: bg ? `background-image:url("${src(bg)}")` : `--tint:${st?.color ?? "#888"}` }),
+    h("div", { class: "h-shade" }),
+    h("div", { class: "h-body" },
+      h("div", { class: "h-cover" }, cover(g, true)),
+      h("div", { class: "h-text" },
+        h("div", { class: "h-store" }, h("span", { class: "dot", style: `background:${st?.color}` }), st?.name ?? g.store),
+        h("h1", {}, g.name),
+        h("div", { class: "h-facts" },
+          h("div", {}, h("b", {}, dur(g.total)), h("span", {}, "Temps de jeu")),
+          h("div", {}, h("b", {}, live ? "Maintenant" : ago(g.last) || "—"), h("span", {}, "Dernière partie")),
+        ),
+        h("div", { class: "h-actions" },
+          h("button", { class: `play${live ? " live" : ""}`, onclick: () => play(g) }, ic("play"), live ? "En cours" : "Jouer"),
+          h("button", { class: `round${g.favorite ? " on" : ""}`, title: g.favorite ? "Retirer des favoris" : "Ajouter aux favoris", onclick: () => fav(g) }, ic(g.favorite ? "starf" : "star")),
+          h("button", { class: "round", title: "Plus", onclick: (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(g, r.left, r.bottom + 6); } }, ic("more")),
+        ),
+      ),
+    ),
+  );
+}
+
+async function play(g: Game) {
+  if (g.id === snap.running) return toast(`${g.name} est déjà lancé.`);
+  try {
+    await invoke("games_launch", { id: g.id });
+    toast(`Lancement de ${g.name}…`);
+    document.querySelector(`.card[data-id="${CSS.escape(g.id)}"]`)?.classList.add("launch");
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
+async function fav(g: Game) {
+  await invoke("games_set", { id: g.id, favorite: !g.favorite });
+  toast(g.favorite ? "Retiré des favoris" : "Ajouté aux favoris");
+}
+
+async function add() {
+  const name = await invoke<string | null>("games_add");
+  if (name) toast(`${name} ajouté`);
+}
+
+function menu(g: Game, x: number, y: number) {
+  const m = $("menu");
+  const item = (icon: string, label: string, fn: () => void, danger = false) =>
+    h("button", { class: danger ? "danger" : "", onclick: () => { hideMenu(); fn(); } }, ic(icon), label);
+  m.replaceChildren(
+    item("play", "Jouer", () => void play(g)),
+    item(g.favorite ? "starf" : "star", g.favorite ? "Retirer des favoris" : "Ajouter aux favoris", () => void fav(g)),
+    h("hr"),
+    g.dir ? item("folder", "Ouvrir le dossier du jeu", () => void invoke("games_folder", { id: g.id }).catch((e) => toast(String(e)))) : "",
+    g.custom ? item("pen", "Renommer…", () => rename(g)) : "",
+    item(g.hidden ? "show" : "hide", g.hidden ? "Ne plus cacher" : "Cacher de la bibliothèque", () => void invoke("games_set", { id: g.id, hidden: !g.hidden })),
+    g.custom ? item("trash", "Retirer du Launcher", () => void invoke("games_remove", { id: g.id }), true) : "",
+  );
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  m.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
+  m.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+  (m.querySelector("button") as HTMLElement | null)?.focus();
+}
+const hideMenu = () => ($("menu").hidden = true);
+
+function rename(g: Game) {
+  const card = document.querySelector<HTMLElement>(`.card[data-id="${CSS.escape(g.id)}"] .c-name`);
+  if (!card) return;
+  const input = h("input", { class: "rename", value: g.name }) as HTMLInputElement;
+  card.replaceChildren(input);
+  input.focus();
+  input.select();
+  const done = (save: boolean) => { if (save && input.value.trim()) void invoke("games_rename", { id: g.id, name: input.value.trim() }); else render(); };
+  input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+  input.addEventListener("blur", () => done(true));
+}
+
+// ---------------------------------------------------------------- statistiques
+async function renderStats() {
+  const st = await invoke<Stats>("games_stats");
+  const box = $("stats");
+  const byId = new Map(snap.games.map((g) => [g.id, g]));
+  const sessions = st.sessions.filter((s) => byId.has(s.game));
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime() / 1000;
+  const weekAgo = Date.now() / 1000 - 7 * 86400;
+  const total = Object.entries(st.games).filter(([id]) => byId.has(id)).reduce((a, [, g]) => a + g.total, 0);
+  const month = sessions.filter((s) => s.start >= monthStart).reduce((a, s) => a + s.secs, 0);
+  const week = sessions.filter((s) => s.start >= weekAgo).reduce((a, s) => a + s.secs, 0);
+
+  // Jours (clé AAAA-MM-JJ locale) → secondes.
+  const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const days = new Map<string, number>();
+  const hours = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  for (const s of sessions) {
+    const d = new Date(s.start * 1000);
+    days.set(dayKey(d), (days.get(dayKey(d)) ?? 0) + s.secs);
+    hours[(d.getDay() + 6) % 7][d.getHours()] += s.secs;
+  }
+
+  const kpi = (icon: string, value: string, label: string) => h("div", { class: "kpi" }, ic(icon), h("b", {}, value), h("span", {}, label));
+  const top = Object.entries(st.games).filter(([id, g]) => byId.has(id) && g.total > 0).sort((a, b) => b[1].total - a[1].total);
+
+  // Calendrier des 52 dernières semaines (colonnes = semaines, lignes = lundi → dimanche).
+  const heat = h("div", { class: "heat" });
+  const start = new Date(now);
+  start.setDate(start.getDate() - ((now.getDay() + 6) % 7) - 51 * 7);
+  const max = Math.max(3600, ...days.values());
+  let streak = 0, best = 0, run = 0;
+  for (let w = 0; w < 52; w++) {
+    const col = h("div", { class: "hcol" });
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(start);
+      day.setDate(start.getDate() + w * 7 + d);
+      const secs = days.get(dayKey(day)) ?? 0;
+      const future = day > now;
+      const lvl = future ? -1 : secs === 0 ? 0 : Math.min(4, 1 + Math.floor((secs / max) * 4));
+      if (!future) { run = secs > 0 ? run + 1 : 0; best = Math.max(best, run); }
+      col.append(h("i", { class: `l${lvl}`, title: future ? "" : `${day.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })} · ${secs ? dur(secs) : "pas joué"}` }));
+    }
+    heat.append(col);
+  }
+  streak = run;
+
+  // Habitudes : jour × heure.
+  const hmax = Math.max(1, ...hours.flat());
+  const habits = h("div", { class: "habits" },
+    ...["L", "M", "M", "J", "V", "S", "D"].map((dname, d) =>
+      h("div", { class: "hrow" }, h("span", {}, dname), ...hours[d].map((v, hr) => h("i", { style: `--a:${v ? 0.15 + 0.85 * (v / hmax) : 0}`, title: `${hr} h · ${v ? dur(v) : "—"}` })))),
+    h("div", { class: "hrow axis" }, h("span"), ...Array.from({ length: 24 }, (_, i) => h("em", {}, i % 6 === 0 ? `${i} h` : ""))),
+  );
+
+  // Récap du mois.
+  const monthGames = new Map<string, number>();
+  for (const s of sessions.filter((s) => s.start >= monthStart)) monthGames.set(s.game, (monthGames.get(s.game) ?? 0) + s.secs);
+  const fave = [...monthGames.entries()].sort((a, b) => b[1] - a[1])[0];
+  const fg = fave ? byId.get(fave[0]) : undefined;
+  const monthName = now.toLocaleDateString("fr-FR", { month: "long" });
+  const nightOwl = sessions.filter((s) => s.start >= monthStart && new Date(s.start * 1000).getHours() >= 23).length;
+
+  box.replaceChildren(
+    h("div", { class: "page-head" }, h("h2", {}, "Statistiques"), h("p", {}, "Le temps compté par Sola OS, plus celui que Steam avait déjà compté.")),
+    h("div", { class: "kpis" },
+      kpi("clock", dur(total, true), "Au total"),
+      kpi("chart", dur(month, true), `En ${monthName}`),
+      kpi("fire", `${streak} j`, `Série en cours (record ${best} j)`),
+      kpi("pad", String(sessions.filter((s) => s.start >= weekAgo).length), `Parties cette semaine · ${dur(week, true)}`),
+    ),
+    h("div", { class: "panel recap", style: fg?.hero || fg?.cover ? `--img:url("${src(fg.hero ?? fg.cover)}")` : "" },
+      h("div", { class: "r-label" }, `Ton ${monthName}`),
+      fg ? h("div", { class: "r-big" }, fg.name) : h("div", { class: "r-big" }, "Pas encore de partie ce mois-ci"),
+      fg ? h("div", { class: "r-sub" }, `Ton jeu du mois · ${dur(fave![1])} · ${monthGames.size} jeu${monthGames.size > 1 ? "x" : ""} lancé${monthGames.size > 1 ? "s" : ""}${nightOwl ? ` · ${nightOwl} partie${nightOwl > 1 ? "s" : ""} après 23 h` : ""}`) : "",
+    ),
+    h("div", { class: "panel" }, h("h3", {}, "Activité sur un an"), heat,
+      h("div", { class: "legend" }, "Moins", ...[0, 1, 2, 3, 4].map((l) => h("i", { class: `l${l}` })), "Plus")),
+    h("div", { class: "two" },
+      h("div", { class: "panel" }, h("h3", {}, "Jeux les plus joués"),
+        top.length ? h("div", { class: "bars" }, ...top.slice(0, 8).map(([id, g]) => {
+          const game = byId.get(id)!;
+          return h("button", { class: "bar", onclick: () => { selected = id; setView("library"); } },
+            h("span", { class: "b-name" }, game.name),
+            h("span", { class: "b-track" }, h("i", { style: `width:${Math.max(2, (g.total / top[0][1].total) * 100)}%;background:${STORES[game.store]?.color}` })),
+            h("span", { class: "b-val" }, dur(g.total, true)));
+        })) : h("p", { class: "muted" }, "Lance un jeu : il apparaîtra ici.")),
+      h("div", { class: "panel" }, h("h3", {}, "Tes habitudes"), habits),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------- Boost
+function renderBoost() {
+  const b = snap.boost;
+  const set = async (patch: Partial<Opts>) => { opts = await api.setModuleOptions<Opts>("games", patch); renderBoost(); };
+  const live = snap.games.find((g) => g.id === snap.running);
+  const check = (ok: boolean, label: string, sub: string) => h("div", { class: `chk${ok ? " ok" : ""}` }, h("span", { class: "c-dot" }), h("div", {}, h("b", {}, label), h("span", {}, sub)));
+  $("boost").replaceChildren(
+    h("div", { class: "page-head" }, h("h2", {}, "Boost"), h("p", {}, "Pendant une partie, Sola OS met ton PC en mode performance, puis remet tout comme avant quand tu quittes le jeu.")),
+    h("div", { class: `panel boost-card${b.active ? " on" : ""}` },
+      h("div", { class: "bolt" }, ic(b.active ? "boltf" : "bolt")),
+      h("div", {},
+        h("div", { class: "r-big" }, b.active ? `Boost actif${live ? ` · ${live.name}` : ""}` : opts.boost ? "Prêt pour ta prochaine partie" : "Boost désactivé"),
+        h("div", { class: "r-sub" }, b.active ? "Il s'arrêtera tout seul à la fin de la partie." : "Il démarre tout seul quand un jeu de ta bibliothèque se lance.")),
+      toggle(opts.boost, (v) => void set({ boost: v })),
+    ),
+    h("div", { class: "panel" }, h("h3", {}, "Ce que fait le Boost"),
+      check(b.active ? b.powerPlan : opts.boost, "Plan « Performances élevées »", b.noHighPlan ? "Ce PC n'a pas ce plan (fréquent sur les portables récents) : rien n'est changé." : "Le processeur reste à pleine vitesse au lieu d'économiser l'énergie."),
+      check(b.active ? b.timer : opts.boost, "Minuterie précise (1 ms)", "Images plus régulières dans les jeux qui en profitent."),
+      check(b.active ? b.priority : opts.boost && opts.boostPriority, "Priorité du jeu", "Le jeu passe avant les applis en arrière-plan."),
+      check(opts.boost, "Sola OS au ralenti", "Animations et relevés de Sola OS en pause pendant les jeux en plein écran."),
+    ),
+    h("div", { class: "panel" }, h("h3", {}, "Options"),
+      row("Donner la priorité au jeu", "« Supérieure à la normale ». Jamais pour les jeux à anti-triche (Valorant, League of Legends, Fortnite…), qu'on ne touche pas.", toggle(opts.boostPriority, (v) => void set({ boostPriority: v }))),
+      h("p", { class: "muted small" }, "Le Boost ne modifie aucun fichier de jeu et n'injecte rien : sans risque pour les anti-triches."),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------- réglages
+function row(title: string, sub: string, control: HTMLElement) {
+  return h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), sub ? h("div", { class: "row-sub" }, sub) : ""), control);
+}
+function toggle(on0: boolean, cb: (v: boolean) => void) {
+  const b = h("button", { class: `switch${on0 ? " on" : ""}`, role: "switch", "aria-checked": String(on0) }, h("i"));
+  b.addEventListener("click", () => { const v = !b.classList.contains("on"); b.classList.toggle("on", v); b.setAttribute("aria-checked", String(v)); cb(v); });
+  return b;
+}
+
+function renderSettings() {
+  const set = async (patch: Partial<Opts>) => { opts = await api.setModuleOptions<Opts>("games", patch); };
+  const appId = h("input", { class: "input", value: opts.discordAppId, placeholder: "Ex. 1316812345678901234", inputmode: "numeric", spellcheck: "false" }) as HTMLInputElement;
+  appId.addEventListener("change", () => { void set({ discordAppId: appId.value.replace(/\D/g, "") }); toast("Identifiant enregistré"); });
+  const hidden = snap.games.filter((g) => g.hidden).length;
+  $("settings").replaceChildren(
+    h("div", { class: "page-head" }, h("h2", {}, "Réglages")),
+    h("div", { class: "panel" }, h("h3", {}, ic("discord"), "Statut Discord"),
+      row("Afficher le jeu en cours sur Discord", "Le nom du jeu, le temps écoulé et sa jaquette, sous ton pseudo.", toggle(opts.discord, (v) => { void set({ discord: v }); renderSettings(); })),
+      opts.discord ? row("Identifiant d'application Discord", "Discord en demande un (gratuit). Sur discord.com/developers : « New Application », nomme-la « Sola OS », puis copie l'« Application ID » ici.", appId) : "",
+    ),
+    h("div", { class: "panel" }, h("h3", {}, ic("pad"), "Manette"),
+      row("Ouvrir le Launcher avec la manette", "Maintiens les boutons « Affichage » et « Menu » (les deux petits au centre) une demi-seconde.", toggle(opts.pad, (v) => void set({ pad: v }))),
+      h("p", { class: "muted small" }, "Dans le Launcher : croix ou stick pour bouger, A pour jouer, Y pour les favoris, LB / RB pour changer d'onglet, B pour revenir."),
+    ),
+    h("div", { class: "panel" }, h("h3", {}, ic("grid"), "Bibliothèque"),
+      row("Montrer les jeux cachés", hidden ? `${hidden} jeu${hidden > 1 ? "x" : ""} caché${hidden > 1 ? "s" : ""}.` : "Aucun jeu caché.", toggle(opts.showHidden, (v) => { opts.showHidden = v; void set({ showHidden: v }); })),
+      row("Chercher à nouveau les jeux", "Après avoir installé ou désinstallé un jeu.", h("button", { class: "btn", onclick: () => void rescan() }, ic("refresh"), "Chercher")),
+      row("Ajouter un jeu à la main", "Un .exe (ou un raccourci) que les lanceurs ne connaissent pas.", h("button", { class: "btn", onclick: add }, ic("plus"), "Ajouter")),
+    ),
+  );
+}
+
+async function rescan() {
+  const b = $("rescan");
+  b.classList.add("spin");
+  await invoke("games_rescan");
+  b.classList.remove("spin");
+  toast("Bibliothèque à jour");
+}
+
+// ---------------------------------------------------------------- navigation
+const ORDER = ["library", "favorites", "recent", "stats", "boost", "settings"];
+function setView(v: string) {
+  view = v;
+  document.querySelectorAll<HTMLElement>("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+  const games = ["library", "favorites", "recent"].includes(v);
+  document.querySelectorAll<HTMLElement>(".view").forEach((s) => s.classList.toggle("on", s.dataset.view === (games ? "games" : v)));
+  render();
+  if (games) $("scroll").scrollTop = 0;
+}
+document.querySelectorAll<HTMLElement>("#nav button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view!)));
+$("q").addEventListener("input", () => { if (!["library", "favorites", "recent"].includes(view)) setView("library"); else renderGames(); });
+$("rescan").addEventListener("click", () => void rescan());
+$("add").addEventListener("click", () => void add());
+$("w-close").addEventListener("click", () => void win.hide());
+$("w-min").addEventListener("click", () => void win.minimize());
+$("w-max").addEventListener("click", () => void win.toggleMaximize());
+document.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest("#menu")) hideMenu(); });
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+$("logo").innerHTML = ICONS.pad;
+
+/** Déplacement « spatial » entre les éléments visibles (cartes, boutons), au clavier ou à la manette. */
+function move(dx: number, dy: number) {
+  const items = [...document.querySelectorAll<HTMLElement>(
+    "#menu:not([hidden]) button, .view.on .card, .view.on .play, .view.on .round, .view.on .bar, .view.on .switch, .view.on .btn",
+  )].filter((e) => e.offsetParent !== null);
+  const menuOpen = !$("menu").hidden;
+  const pool = menuOpen ? items.filter((e) => e.closest("#menu")) : items;
+  const cur = document.activeElement as HTMLElement | null;
+  if (!cur || !pool.includes(cur)) {
+    const first = pool.find((e) => e.classList.contains("sel")) ?? pool[0];
+    first?.focus();
+    first?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return;
+  }
+  const a = cur.getBoundingClientRect();
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best: HTMLElement | null = null, bestScore = Infinity;
+  for (const e of pool) {
+    if (e === cur) continue;
+    const b = e.getBoundingClientRect();
+    const bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const ddx = bx - ax, ddy = by - ay;
+    const along = dx ? ddx * dx : ddy * dy;
+    if (along <= 4) continue;
+    const across = dx ? Math.abs(ddy) : Math.abs(ddx);
+    const score = along + across * 2.5;
+    if (score < bestScore) { bestScore = score; best = e; }
+  }
+  if (best) {
+    best.focus();
+    best.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+function focusedGame(): Game | undefined {
+  const id = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".card")?.dataset.id ?? selected;
+  return snap.games.find((g) => g.id === id);
+}
+
+document.addEventListener("keydown", (e) => {
+  if ((e.target as HTMLElement).tagName === "INPUT") {
+    if (e.key === "Escape") (e.target as HTMLInputElement).blur();
+    if (e.key === "ArrowDown") { (e.target as HTMLElement).blur(); move(0, 1); }
+    return;
+  }
+  const k = e.key;
+  if (k === "Escape") { if (!$("menu").hidden) hideMenu(); else void win.hide(); }
+  else if (k === "ArrowLeft") move(-1, 0);
+  else if (k === "ArrowRight") move(1, 0);
+  else if (k === "ArrowUp") move(0, -1);
+  else if (k === "ArrowDown") move(0, 1);
+  else if ((e.ctrlKey && k.toLowerCase() === "f") || k === "/") { e.preventDefault(); ($("q") as HTMLInputElement).focus(); }
+  else if (k.length === 1 && /\S/.test(k) && !e.ctrlKey && !e.altKey) { const q = $("q") as HTMLInputElement; q.focus(); }
+  else return;
+  e.preventDefault();
+});
+
+// ---------------------------------------------------------------- manette (API Gamepad)
+const prev = new Map<number, boolean>();
+let repeatAt = 0;
+function padLoop() {
+  const pads = navigator.getGamepads?.() ?? [];
+  const p = [...pads].find((x) => x && x.connected);
+  $("pad-hint").hidden = !p;
+  if (p && document.hasFocus()) {
+    const pressed = (i: number) => !!p.buttons[i]?.pressed;
+    const edge = (i: number) => { const v = pressed(i); const was = prev.get(i) ?? false; prev.set(i, v); return v && !was; };
+    const ax = p.axes[0] ?? 0, ay = p.axes[1] ?? 0;
+    const dir: [number, number] | null =
+      pressed(14) || ax < -0.55 ? [-1, 0] : pressed(15) || ax > 0.55 ? [1, 0] : pressed(12) || ay < -0.55 ? [0, -1] : pressed(13) || ay > 0.55 ? [0, 1] : null;
+    const now = performance.now();
+    if (dir && now >= repeatAt) {
+      const first = repeatAt === 0;
+      move(dir[0], dir[1]);
+      repeatAt = now + (first ? 380 : 120);
+    } else if (!dir) repeatAt = 0;
+    if (edge(0)) {
+      const a = document.activeElement as HTMLElement | null;
+      const card = a?.closest<HTMLElement>(".card");
+      if (card) { const g = focusedGame(); if (g) void play(g); }
+      else a?.click();
+    }
+    if (edge(1)) { if (!$("menu").hidden) hideMenu(); else if (view !== "library") setView("library"); else void win.hide(); }
+    if (edge(3)) { const g = focusedGame(); if (g) void fav(g); }
+    if (edge(2)) { const g = focusedGame(); const a = document.activeElement?.getBoundingClientRect(); if (g && a) menu(g, a.left + 20, a.top + 20); }
+    if (edge(4)) setView(ORDER[(ORDER.indexOf(view) + ORDER.length - 1) % ORDER.length]);
+    if (edge(5)) setView(ORDER[(ORDER.indexOf(view) + 1) % ORDER.length]);
+    if (edge(9)) setView("settings");
+  }
+  requestAnimationFrame(padLoop);
+}
+requestAnimationFrame(padLoop);
+
+// ---------------------------------------------------------------- événements
+let pending = 0;
+const reload = () => { clearTimeout(pending); pending = window.setTimeout(() => void load(), 250); };
+void on("games://changed", reload);
+void on<string | null>("games://running", (id) => { snap.running = id; reload(); });
+void on("games://show", () => { void load(); const a = $("app"); a.classList.remove("pop"); void a.offsetWidth; a.classList.add("pop"); });
+void on<string>("games://page", (p) => { if (ORDER.includes(p)) setView(p); });
+void onModuleOptions<Opts>("games", (o) => { opts = o; });
+hydrate();
+void load();

@@ -35,6 +35,7 @@ export default defineConfig({
         shotthumb: resolve(root, "shot/thumb.html"),
         dock: resolve(root, "modules/dock/index.html"),
         launcher: resolve(root, "launcher/index.html"),
+        games: resolve(root, "games/index.html"),
         widgets: resolve(root, "modules/widgets/index.html"),
         menubar: resolve(root, "modules/menubar/index.html"),
         switcher: resolve(root, "switcher/index.html"),

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sola Launcher</title>
+    <script type="module" src="./games.ts"></script>
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="side" data-tauri-drag-region>
+        <div class="lights">
+          <button class="l close" id="w-close" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg></button>
+          <button class="l min" id="w-min" aria-label="Réduire"><svg viewBox="0 0 12 12"><path d="M3 6h6" /></svg></button>
+          <button class="l max" id="w-max" aria-label="Agrandir"><svg viewBox="0 0 12 12"><path d="M4 8V4h4M8 4v4H4" /></svg></button>
+        </div>
+        <div class="brand" data-tauri-drag-region>
+          <span class="logo" id="logo"></span>
+          <div>
+            <div class="brand-name">Sola Launcher</div>
+            <div class="brand-sub" id="count">—</div>
+          </div>
+        </div>
+        <nav class="nav" id="nav">
+          <button data-view="library" class="on"><i data-icon="grid"></i>Bibliothèque</button>
+          <button data-view="favorites"><i data-icon="star"></i>Favoris</button>
+          <button data-view="recent"><i data-icon="clock"></i>Récents</button>
+          <button data-view="stats"><i data-icon="chart"></i>Statistiques</button>
+          <button data-view="boost"><i data-icon="bolt"></i>Boost</button>
+          <button data-view="settings"><i data-icon="gear"></i>Réglages</button>
+        </nav>
+        <div class="side-title">Lanceurs</div>
+        <div class="stores" id="stores"></div>
+        <div class="side-foot">
+          <button class="add" id="add"><i data-icon="plus"></i>Ajouter un jeu</button>
+          <div class="pad-hint" id="pad-hint" hidden>
+            <span class="kbd">A</span> Jouer <span class="kbd">Y</span> Favori <span class="kbd">LB</span><span class="kbd">RB</span> Onglets
+          </div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="top" data-tauri-drag-region>
+          <label class="search">
+            <i data-icon="search"></i>
+            <input id="q" type="text" placeholder="Rechercher un jeu" spellcheck="false" autocomplete="off" />
+          </label>
+          <div class="top-end">
+            <span class="running" id="running" hidden></span>
+            <button class="icon-btn" id="rescan" title="Chercher à nouveau les jeux installés"><i data-icon="refresh"></i></button>
+          </div>
+        </header>
+
+        <section class="view on" data-view="games">
+          <div class="scroll" id="scroll">
+            <div class="hero" id="hero"></div>
+            <div class="shelf-head"><h2 id="shelf-title">Tous les jeux</h2><span id="shelf-count"></span></div>
+            <div class="grid" id="grid"></div>
+            <div class="empty" id="empty" hidden></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="stats"><div class="scroll" id="stats"></div></section>
+        <section class="view" data-view="boost"><div class="scroll" id="boost"></div></section>
+        <section class="view" data-view="settings"><div class="scroll" id="settings"></div></section>
+      </main>
+    </div>
+    <div class="menu" id="menu" hidden></div>
+    <div class="toast" id="toast"></div>
+  </body>
+</html>

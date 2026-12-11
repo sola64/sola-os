@@ -29,6 +29,7 @@ pub mod genie;
 pub mod lights;
 pub mod widgets;
 pub mod notch;
+pub mod games;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -116,6 +117,19 @@ pub fn registry() -> Vec<ModuleDef> {
             open: launcher::open,
             close: launcher::close,
             on_options: launcher::on_options,
+        },
+        ModuleDef {
+            id: games::ID,
+            name: "Sola Launcher",
+            description: "Tous tes jeux au même endroit, avec temps de jeu, Boost et manette.",
+            icon: "games",
+            available: true,
+            listed: true,
+            enabled_by_default: true,
+            default_options: games::default_options,
+            open: games::open,
+            close: games::close,
+            on_options: games::on_options,
         },
         ModuleDef {
             id: widgets::ID,

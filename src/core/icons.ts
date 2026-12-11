@@ -64,6 +64,7 @@ import i_nav_menubar from "@phosphor-icons/core/fill/browser-fill.svg?raw";
 import i_nav_corners from "@phosphor-icons/core/fill/corners-out-fill.svg?raw";
 import i_nav_dock from "@phosphor-icons/core/fill/square-half-bottom-fill.svg?raw";
 import i_nav_launcher from "@phosphor-icons/core/fill/magnifying-glass-fill.svg?raw";
+import i_nav_games from "@phosphor-icons/core/fill/game-controller-fill.svg?raw";
 import i_nav_widgets from "@phosphor-icons/core/fill/layout-fill.svg?raw";
 import i_nav_hud from "@phosphor-icons/core/fill/speaker-high-fill.svg?raw";
 import i_nav_snap from "@phosphor-icons/core/fill/square-split-horizontal-fill.svg?raw";
@@ -180,6 +181,7 @@ const RAW = {
   "nav-corners": i_nav_corners,
   "nav-dock": i_nav_dock,
   "nav-launcher": i_nav_launcher,
+  "nav-games": i_nav_games,
   "nav-widgets": i_nav_widgets,
   "nav-hud": i_nav_hud,
   "nav-snap": i_nav_snap,
