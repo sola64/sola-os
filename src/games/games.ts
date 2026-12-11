@@ -39,11 +39,11 @@ const ICONS: Record<string, string> = {
 
 interface Game {
   id: string; name: string; store: string; cover: string | null; hero: string | null; logo: string | null; iconPath: string;
-  titleLogo: string | null; wide: string | null;
+  titleLogo: string | null; wide: string | null; about: string | null;
   favorite: boolean; hidden: boolean; custom: boolean; total: number; last: number; dir: string;
 }
 interface Boost { active: boolean; powerPlan: boolean; timer: boolean; priority: boolean; noHighPlan: boolean }
-interface Snap { games: Game[]; running: string | null; boost: Boost }
+interface Snap { games: Game[]; running: string | null; runningSince: number | null; boost: Boost }
 interface Session { game: string; start: number; secs: number }
 interface Stats { games: Record<string, { total: number; last: number }>; sessions: Session[] }
 interface Opts { boost: boolean; boostPriority: boolean; discord: boolean; discordAppId: string; pad: boolean; showHidden: boolean }
@@ -117,11 +117,12 @@ function toast(msg: string) {
 }
 
 // ---------------------------------------------------------------- état
-let snap: Snap = { games: [], running: null, boost: { active: false, powerPlan: false, timer: false, priority: false, noHighPlan: false } };
+let snap: Snap = { games: [], running: null, runningSince: null, boost: { active: false, powerPlan: false, timer: false, priority: false, noHighPlan: false } };
 let opts: Opts = { boost: true, boostPriority: false, discord: false, discordAppId: "", pad: true, showHidden: false };
 let view = "library";
 let store = "";
 let selected = "";
+let sortMode = localStorage.getItem("games.sort") ?? "name";
 const icons = new Map<string, string | null>();
 
 async function load() {
@@ -138,7 +139,10 @@ function list(): Game[] {
   if (view === "favorites") gs = gs.filter((g) => g.favorite);
   if (q) gs = gs.filter((g) => g.name.toLowerCase().includes(q));
   if (view === "recent") gs = gs.filter((g) => g.last).sort((a, b) => b.last - a.last);
-  else gs = [...gs].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name, "fr"));
+  else gs = [...gs].sort((a, b) =>
+    Number(b.favorite) - Number(a.favorite) ||
+    (sortMode === "recent" ? b.last - a.last : sortMode === "played" ? b.total - a.total : 0) ||
+    a.name.localeCompare(b.name, "fr"));
   return gs;
 }
 
@@ -165,11 +169,31 @@ function renderStores() {
 }
 
 function renderRunning() {
-  const r = $("running");
+  $("running").hidden = true;
+  const box = $("now");
   const g = snap.games.find((x) => x.id === snap.running);
-  r.hidden = !g;
-  if (g) r.replaceChildren(h("span", { class: "pulse" }), `En jeu : ${g.name}`, snap.boost.active ? h("span", { class: "b-on" }, ic("boltf"), "Boost") : "");
+  box.hidden = !g;
+  if (!g) return;
+  const bg = g.wide ?? g.hero ?? g.cover;
+  box.replaceChildren(
+    h("div", { class: "now-art" }, bg ? img(bg) : "", g.titleLogo && !g.wide ? h("div", { class: "now-logo" }, img(g.titleLogo)) : ""),
+    h("div", { class: "now-text" },
+      h("div", { class: "now-label" }, h("span", { class: "pulse" }), "En cours", snap.boost.active ? h("span", { class: "b-on" }, ic("boltf"), "Boost") : ""),
+      h("div", { class: "now-name" }, g.name),
+      h("div", { class: "now-time", id: "now-time" }, "")),
+  );
+  box.onclick = () => { selected = g.id; setView("library"); $("scroll").scrollTo({ top: 0, behavior: "smooth" }); };
+  tickNow();
 }
+/** Chrono de la partie en cours (mis à jour chaque seconde). */
+function tickNow() {
+  const t = document.getElementById("now-time");
+  if (!t || !snap.runningSince) return;
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - snap.runningSince));
+  const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  t.textContent = `${hh ? `${hh}:` : ""}${String(mm).padStart(hh ? 2 : 1, "0")}:${String(ss).padStart(2, "0")}`;
+}
+setInterval(tickNow, 1000);
 
 // ---------------------------------------------------------------- jaquettes
 function img(path: string, cls = "", onFail?: () => void) {
@@ -267,6 +291,7 @@ function renderGames() {
   const titles: Record<string, string> = { library: "Tous les jeux", favorites: "Favoris", recent: "Joués récemment" };
   $("shelf-title").textContent = store ? STORES[store]?.name ?? titles[view] : titles[view];
   $("shelf-count").textContent = gs.length ? String(gs.length) : "";
+  $("sort").hidden = view === "recent";
   if (!gs.some((g) => g.id === selected)) {
     const recent = [...gs].filter((g) => g.last).sort((a, b) => b.last - a.last)[0];
     selected = (gs.some((g) => g.id === snap.running) ? snap.running : recent?.id) ?? gs[0]?.id ?? "";
@@ -317,6 +342,7 @@ function ambient(g: Game) {
 function renderHero() {
   const g = snap.games.find((x) => x.id === selected);
   const hero = $("hero");
+  renderMini();
   if (!g) return hero.replaceChildren();
   ambient(g);
   const live = g.id === snap.running;
@@ -332,6 +358,7 @@ function renderHero() {
     h("div", { class: "h-shade" }),
     h("div", { class: "h-body" },
       title,
+      g.about ? h("p", { class: "h-about" }, g.about) : "",
       h("div", { class: "h-chips" },
         h("span", { class: "chip", style: `--brand:${st?.color}` }, brand(g.store), st?.name ?? g.store),
         h("span", { class: "chip" }, ic("clock"), g.total ? dur(g.total) : "Jamais joué"),
@@ -691,3 +718,43 @@ void on<string>("games://page", (p) => {
 void onModuleOptions<Opts>("games", (o) => { opts = o; });
 hydrate();
 void load();
+
+// ---------------------------------------------------------------- barre compacte, tri, taille
+/** Quand l'affiche sort de l'écran : le jeu choisi reste en haut, avec son bouton Jouer. */
+function renderMini() {
+  const g = snap.games.find((x) => x.id === selected);
+  const mini = $("mini");
+  if (!g) return mini.replaceChildren();
+  const live = g.id === snap.running;
+  mini.replaceChildren(
+    h("div", { class: "m-art" }, g.cover ? img(g.cover) : g.titleLogo ? img(g.titleLogo) : ic("pad")),
+    h("div", { class: "m-text" }, h("div", { class: "m-name" }, g.name), h("div", { class: "m-sub" }, live ? "En cours" : g.total ? dur(g.total, true) : STORES[g.store]?.name ?? "")),
+    h("button", { class: `m-play${live ? " live" : ""}`, onclick: () => play(g) }, ic("play"), live ? "En cours" : "Jouer"),
+  );
+}
+function onScroll() {
+  const sc = $("scroll");
+  const past = sc.scrollTop > $("hero").offsetHeight - 110;
+  document.querySelector(".top")!.classList.toggle("solid", sc.scrollTop > 30);
+  $("mini").classList.toggle("on", past && ["library", "favorites", "recent"].includes(view));
+}
+$("scroll").addEventListener("scroll", onScroll, { passive: true });
+
+function initTools() {
+  const seg = $("sort");
+  const mark = () => seg.querySelectorAll<HTMLElement>("button").forEach((b) => b.classList.toggle("on", b.dataset.sort === sortMode));
+  seg.querySelectorAll<HTMLElement>("button").forEach((b) => b.addEventListener("click", () => {
+    sortMode = b.dataset.sort!;
+    localStorage.setItem("games.sort", sortMode);
+    mark();
+    renderGames();
+  }));
+  mark();
+  const size = $("size") as HTMLInputElement;
+  const apply = () => document.documentElement.style.setProperty("--card", `${size.value}px`);
+  size.value = localStorage.getItem("games.size") ?? "146";
+  apply();
+  size.addEventListener("input", apply);
+  size.addEventListener("change", () => localStorage.setItem("games.size", size.value));
+}
+initTools();

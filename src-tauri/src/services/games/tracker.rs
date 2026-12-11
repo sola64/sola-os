@@ -26,6 +26,11 @@ pub fn current() -> Option<String> {
     CURRENT.lock().unwrap().as_ref().map(|c| c.id.clone())
 }
 
+/// Début de la partie en cours (secondes Unix).
+pub fn started() -> Option<i64> {
+    CURRENT.lock().unwrap().as_ref().map(|c| c.start)
+}
+
 pub fn expect(_app: &AppHandle, _id: &str) {
     *EXPECT.lock().unwrap() = Some(Instant::now());
 }

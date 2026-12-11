@@ -33,6 +33,7 @@
         <div class="side-title">Lanceurs</div>
         <div class="stores" id="stores"></div>
         <div class="side-foot">
+          <div class="now" id="now" hidden></div>
           <button class="add" id="add"><i data-icon="plus"></i>Ajouter un jeu</button>
           <div class="pad-hint" id="pad-hint" hidden>
             <span class="kbd">A</span> Jouer <span class="kbd">Y</span> Favori <span class="kbd">LB</span><span class="kbd">RB</span> Onglets
@@ -46,6 +47,7 @@
             <i data-icon="search"></i>
             <input id="q" type="text" placeholder="Rechercher un jeu" spellcheck="false" autocomplete="off" />
           </label>
+          <div class="mini" id="mini"></div>
           <div class="top-end">
             <span class="running" id="running" hidden></span>
             <button class="icon-btn" id="rescan" title="Chercher à nouveau les jeux installés"><i data-icon="refresh"></i></button>
@@ -56,7 +58,17 @@
           <div class="scroll" id="scroll">
             <div class="hero" id="hero"></div>
             <div id="resume"></div>
-            <div class="shelf-head"><h2 id="shelf-title">Tous les jeux</h2><span id="shelf-count"></span></div>
+            <div class="shelf-head">
+              <h2 id="shelf-title">Tous les jeux</h2><span id="shelf-count"></span>
+              <div class="shelf-tools">
+                <div class="seg" id="sort">
+                  <button data-sort="name">A–Z</button>
+                  <button data-sort="recent">Récents</button>
+                  <button data-sort="played">Plus joués</button>
+                </div>
+                <input class="size" id="size" type="range" min="112" max="210" step="2" title="Taille des jaquettes" />
+              </div>
+            </div>
             <div class="grid" id="grid"></div>
             <div class="empty" id="empty" hidden></div>
           </div>

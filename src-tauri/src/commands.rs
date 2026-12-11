@@ -1660,6 +1660,7 @@ pub fn games_show(app: &AppHandle) {
 pub struct GamesSnapshot {
     games: Vec<crate::services::games::GameView>,
     running: Option<String>,
+    running_since: Option<i64>,
     boost: crate::services::games::boost::BoostState,
 }
 
@@ -1669,10 +1670,11 @@ pub async fn games_list() -> GamesSnapshot {
     tauri::async_runtime::spawn_blocking(move || GamesSnapshot {
         games: crate::services::games::views(app),
         running: crate::services::games::tracker::current(),
+        running_since: crate::services::games::tracker::started(),
         boost: crate::services::games::boost::state(),
     })
     .await
-    .unwrap_or(GamesSnapshot { games: vec![], running: None, boost: Default::default() })
+    .unwrap_or(GamesSnapshot { games: vec![], running: None, running_since: None, boost: Default::default() })
 }
 
 #[tauri::command]

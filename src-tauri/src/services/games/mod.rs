@@ -284,6 +284,60 @@ fn steam_lookup(name: &str) -> Option<u32> {
     })
 }
 
+pub fn about_path(app: &AppHandle, id: &str) -> PathBuf {
+    dir(app).join("covers").join(format!("{}.txt", safe(id)))
+}
+
+/// Texte lisible : balises HTML retirées, entités courantes remplacées.
+fn plain(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            _ if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'").replace("&apos;", "'").replace("&nbsp;", " ").trim().to_string()
+}
+
+/// Courte description du jeu : celle de la boutique Steam (en français), sinon Wikipédia.
+fn fetch_about(app: &AppHandle, g: &Game, steam: Option<u32>) -> bool {
+    let to = about_path(app, &g.id);
+    if to.exists() {
+        return true;
+    }
+    let text = steam
+        .and_then(|id| {
+            let t = crate::services::winrt::http_get(&format!("https://store.steampowered.com/api/appdetails?appids={id}&l=french&filters=basic")).ok()?;
+            let j: serde_json::Value = serde_json::from_str(&t).ok()?;
+            j[id.to_string()]["data"]["short_description"].as_str().map(plain)
+        })
+        .or_else(|| {
+            // « VALORANT » → « Valorant » (Wikipédia distingue les majuscules après la première lettre).
+            let name = if g.name.chars().any(|c| c.is_lowercase()) {
+                g.name.clone()
+            } else {
+                let low = g.name.to_lowercase();
+                let mut c = low.chars();
+                c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            };
+            [("fr", format!("{name} (jeu vidéo)"), "jeu"), ("fr", name.clone(), "jeu"), ("en", format!("{name} (video game)"), "game"), ("en", name.clone(), "game")]
+                .into_iter()
+                .find_map(|(lang, title, word)| {
+                    let url = format!("https://{lang}.wikipedia.org/api/rest_v1/page/summary/{}", title.replace(' ', "_"));
+                    let t = crate::services::winrt::http_get(&url).ok()?;
+                    let j: serde_json::Value = serde_json::from_str(&t).ok()?;
+                    let ok = j["description"].as_str().is_some_and(|d| d.to_lowercase().contains(word)) || j["extract"].as_str().is_some_and(|d| d.to_lowercase().contains(word));
+                    (ok && j["type"] == "standard").then(|| j["extract"].as_str().map(plain)).flatten()
+                })
+        })
+        .filter(|t| t.len() > 20);
+    text.is_some_and(|t| std::fs::write(&to, t).is_ok())
+}
+
 /// Pas sur Steam (Valorant, League of Legends…) : l'image de l'article Wikipédia du jeu.
 /// Un logo vectoriel devient le logo du jeu, une affiche devient sa jaquette.
 fn wikipedia_art(app: &AppHandle, g: &Game) -> bool {
@@ -304,16 +358,16 @@ fn wikipedia_art(app: &AppHandle, g: &Game) -> bool {
 fn covers(app: &AppHandle) {
     let mut changed = 0;
     for g in games() {
-        let (cover, hero, logo, wide) = (cover_path(app, &g.id), hero_path(app, &g.id), logo_path(app, &g.id), wide_path(app, &g.id));
+        let (cover, hero, logo, wide, about) = (cover_path(app, &g.id), hero_path(app, &g.id), logo_path(app, &g.id), wide_path(app, &g.id), about_path(app, &g.id));
         let miss = dir(app).join("covers").join(format!("{}.none", safe(&g.id)));
         // Tout est là (le logo, et la jaquette ou la bannière ; plus la vignette large pour Steam).
-        if logo.exists() && (cover.exists() || hero.exists()) && (g.steam_app.is_none() || wide.exists()) {
+        if logo.exists() && about.exists() && (cover.exists() || hero.exists()) && (g.steam_app.is_none() || wide.exists()) {
             continue;
         }
         if miss.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().unwrap_or_default().as_secs() < 7 * 86400) {
             continue;
         }
-        let before = [&cover, &hero, &logo, &wide].iter().filter(|p| p.exists()).count();
+        let before = [&cover, &hero, &logo, &wide, &about].iter().filter(|p| p.exists()).count();
         match g.steam_app.or_else(|| steam_lookup(&g.name)) {
             Some(id) => {
                 let assets = steam_assets(id);
@@ -321,12 +375,14 @@ fn covers(app: &AppHandle) {
                 steam_art(id, "library_hero.jpg", &hero, &assets);
                 steam_art(id, "logo.png", &logo, &assets);
                 steam_art(id, "header.jpg", &wide, &assets);
+                fetch_about(app, &g, Some(id));
             }
             None => {
                 wikipedia_art(app, &g);
+                fetch_about(app, &g, None);
             }
         }
-        let after = [&cover, &hero, &logo, &wide].iter().filter(|p| p.exists()).count();
+        let after = [&cover, &hero, &logo, &wide, &about].iter().filter(|p| p.exists()).count();
         if after == before {
             let _ = std::fs::write(&miss, b"");
         }
@@ -401,6 +457,8 @@ pub struct GameView {
     /// Logo du titre (image transparente), vignette large (pour « Reprendre »).
     pub title_logo: Option<String>,
     pub wide: Option<String>,
+    /// Courte description du jeu.
+    pub about: Option<String>,
     pub icon_path: String,
     pub favorite: bool,
     pub hidden: bool,
@@ -424,6 +482,7 @@ pub fn views(app: &AppHandle) -> Vec<GameView> {
                 hero: some(hero_path(app, &g.id)),
                 title_logo: some(logo_path(app, &g.id)),
                 wide: some(wide_path(app, &g.id)),
+                about: std::fs::read_to_string(about_path(app, &g.id)).ok(),
                 logo: (!g.logo.is_empty()).then(|| g.logo.clone()),
                 favorite: lib.favorites.contains(&g.id),
                 hidden: lib.hidden.contains(&g.id),
