@@ -30,16 +30,23 @@ import i_pen from "@phosphor-icons/core/regular/pencil-simple.svg?raw";
 import i_trophy from "@phosphor-icons/core/regular/trophy.svg?raw";
 import i_fire from "@phosphor-icons/core/regular/fire.svg?raw";
 import i_discord from "@phosphor-icons/core/regular/discord-logo.svg?raw";
+import i_info from "@phosphor-icons/core/regular/info.svg?raw";
+import i_back from "@phosphor-icons/core/regular/arrow-left.svg?raw";
+import i_prev from "@phosphor-icons/core/regular/caret-left.svg?raw";
+import i_next from "@phosphor-icons/core/regular/caret-right.svg?raw";
+import i_cal from "@phosphor-icons/core/regular/calendar-blank.svg?raw";
+import i_hour from "@phosphor-icons/core/regular/hourglass.svg?raw";
+import i_close from "@phosphor-icons/core/regular/x.svg?raw";
 
 const ICONS: Record<string, string> = {
   grid: i_grid, star: i_star, starf: i_starf, clock: i_clock, chart: i_chart, bolt: i_bolt, boltf: i_boltf, gear: i_gear,
   plus: i_plus, search: i_search, refresh: i_refresh, play: i_play, folder: i_folder, hide: i_hide, show: i_show,
-  trash: i_trash, more: i_more, pad: i_pad, pen: i_pen, trophy: i_trophy, fire: i_fire, discord: i_discord,
+  trash: i_trash, more: i_more, pad: i_pad, pen: i_pen, trophy: i_trophy, fire: i_fire, discord: i_discord, info: i_info, back: i_back, prev: i_prev, next: i_next, cal: i_cal, hour: i_hour, close: i_close,
 };
 
 interface Game {
   id: string; name: string; store: string; cover: string | null; hero: string | null; logo: string | null; iconPath: string;
-  titleLogo: string | null; wide: string | null; about: string | null;
+  titleLogo: string | null; wide: string | null; about: string | null; shots: { thumb: string; full: string }[];
   favorite: boolean; hidden: boolean; custom: boolean; total: number; last: number; dir: string;
 }
 interface Boost { active: boolean; powerPlan: boolean; timer: boolean; priority: boolean; noHighPlan: boolean }
@@ -155,6 +162,7 @@ function render() {
   else if (view === "stats") void renderStats();
   else if (view === "boost") renderBoost();
   else if (view === "settings") renderSettings();
+  else if (view === "game") void renderDetail();
 }
 
 function renderStores() {
@@ -349,7 +357,7 @@ function renderHero() {
   const st = STORES[g.store];
   const banner = g.hero ?? g.cover;
   const title = g.titleLogo
-    ? h("div", { class: "h-logo" }, img(g.titleLogo, "", () => { hero.querySelector(".h-logo")?.replaceWith(h("h1", {}, g.name)); }))
+    ? h("div", { class: "h-logo", title: "Fiche du jeu", onclick: () => openDetail(g.id) }, img(g.titleLogo, "", () => { hero.querySelector(".h-logo")?.replaceWith(h("h1", {}, g.name)); }))
     : h("h1", {}, g.name);
   hero.replaceChildren(
     banner
@@ -367,6 +375,7 @@ function renderHero() {
       h("div", { class: "h-actions" },
         h("button", { class: `play${live ? " live" : ""}`, onclick: () => play(g) }, ic("play"), live ? "En cours" : "Jouer"),
         h("button", { class: `round${g.favorite ? " on" : ""}`, title: g.favorite ? "Retirer des favoris" : "Ajouter aux favoris", onclick: () => fav(g) }, ic(g.favorite ? "starf" : "star")),
+        h("button", { class: "round", title: "Fiche du jeu", onclick: () => openDetail(g.id) }, ic("info")),
         h("button", { class: "round", title: "Plus", onclick: (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(g, r.left, r.bottom + 6); } }, ic("more")),
       ),
     ),
@@ -400,6 +409,7 @@ function menu(g: Game, x: number, y: number) {
     h("button", { class: danger ? "danger" : "", onclick: () => { hideMenu(); fn(); } }, ic(icon), label);
   m.replaceChildren(
     item("play", "Jouer", () => void play(g)),
+    item("info", "Fiche du jeu", () => openDetail(g.id)),
     item(g.favorite ? "starf" : "star", g.favorite ? "Retirer des favoris" : "Ajouter aux favoris", () => void fav(g)),
     h("hr"),
     g.dir ? item("folder", "Ouvrir le dossier du jeu", () => void invoke("games_folder", { id: g.id }).catch((e) => toast(String(e)))) : "",
@@ -592,7 +602,7 @@ async function rescan() {
 const ORDER = ["library", "favorites", "recent", "stats", "boost", "settings"];
 function setView(v: string) {
   view = v;
-  document.querySelectorAll<HTMLElement>("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+  document.querySelectorAll<HTMLElement>("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === (v === "game" ? backView : v)));
   const games = ["library", "favorites", "recent"].includes(v);
   document.querySelectorAll<HTMLElement>(".view").forEach((s) => s.classList.toggle("on", s.dataset.view === (games ? "games" : v)));
   render();
@@ -655,7 +665,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key;
-  if (k === "Escape") { if (!$("menu").hidden) hideMenu(); else void win.hide(); }
+  if (k === "Escape") { if (!$("menu").hidden) hideMenu(); else if (view === "game") setView(backView); else void win.hide(); }
   else if (k === "ArrowLeft") move(-1, 0);
   else if (k === "ArrowRight") move(1, 0);
   else if (k === "ArrowUp") move(0, -1);
@@ -691,7 +701,7 @@ function padLoop() {
       if (card) { const g = focusedGame(); if (g) void play(g); }
       else a?.click();
     }
-    if (edge(1)) { if (!$("menu").hidden) hideMenu(); else if (view !== "library") setView("library"); else void win.hide(); }
+    if (edge(1)) { if (!$("lightbox").hidden) $("lightbox").hidden = true; else if (!$("menu").hidden) hideMenu(); else if (view === "game") setView(backView); else if (view !== "library") setView("library"); else void win.hide(); }
     if (edge(3)) { const g = focusedGame(); if (g) void fav(g); }
     if (edge(2)) { const g = focusedGame(); const a = document.activeElement?.getBoundingClientRect(); if (g && a) menu(g, a.left + 20, a.top + 20); }
     if (edge(4)) setView(ORDER[(ORDER.indexOf(view) + ORDER.length - 1) % ORDER.length]);
@@ -713,7 +723,8 @@ void on<string>("games://page", (p) => {
   const [v, ...rest] = p.split(":");
   const id = rest.join(":");
   if (id) { selected = id; tintFor = ""; }
-  if (ORDER.includes(v)) setView(v);
+  if (v === "game" && id) openDetail(id);
+  else if (ORDER.includes(v)) setView(v);
 });
 void onModuleOptions<Opts>("games", (o) => { opts = o; });
 hydrate();
@@ -758,3 +769,129 @@ function initTools() {
   size.addEventListener("change", () => localStorage.setItem("games.size", size.value));
 }
 initTools();
+
+// ---------------------------------------------------------------- fiche d'un jeu
+let detailId = "";
+let backView = "library";
+function openDetail(id: string) {
+  if (view !== "game") backView = view;
+  detailId = id;
+  selected = id;
+  setView("game");
+  $("detail").scrollTop = 0;
+}
+
+async function renderDetail() {
+  const g = snap.games.find((x) => x.id === detailId);
+  const box = $("detail");
+  if (!g) return box.replaceChildren();
+  ambient(g);
+  const st = await invoke<Stats>("games_stats");
+  const sessions = st.sessions.filter((s) => s.game === g.id).sort((a, b) => b.start - a.start);
+  const live = g.id === snap.running;
+  const store = STORES[g.store];
+  const banner = g.hero ?? g.cover;
+
+  // 30 derniers jours : une barre par jour.
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() - 29 + i);
+    return { d, secs: 0 };
+  });
+  for (const s of sessions) {
+    const d = new Date(s.start * 1000);
+    d.setHours(0, 0, 0, 0);
+    const i = Math.round((d.getTime() - days[0].d.getTime()) / 86400000);
+    if (i >= 0 && i < 30) days[i].secs += s.secs;
+  }
+  const max = Math.max(1800, ...days.map((x) => x.secs));
+  const month = days.reduce((a, x) => a + x.secs, 0);
+  const first = sessions.length ? sessions[sessions.length - 1].start : 0;
+  const avg = sessions.length ? sessions.reduce((a, s) => a + s.secs, 0) / sessions.length : 0;
+
+  const fact = (icon: string, label: string, value: string) => h("div", { class: "fact" }, ic(icon), h("div", {}, h("span", {}, label), h("b", {}, value)));
+  const fmtDate = (t: number) => new Date(t * 1000).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+  const fmtHour = (t: number) => new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+  box.replaceChildren(
+    h("div", { class: "d-hero" },
+      banner ? h("div", { class: `h-bg${g.hero ? "" : " blur"}`, style: `background-image:url("${src(banner)}")` }) : h("div", { class: "h-bg deco", style: g.titleLogo ? `--logo:url("${src(g.titleLogo)}")` : "" }),
+      h("div", { class: "h-shade" }),
+      h("button", { class: "back", onclick: () => setView(backView) }, ic("back"), "Bibliothèque"),
+      h("div", { class: "h-body" },
+        g.titleLogo ? h("div", { class: "h-logo" }, img(g.titleLogo)) : h("h1", {}, g.name),
+        h("div", { class: "h-actions" },
+          h("button", { class: `play${live ? " live" : ""}`, onclick: () => play(g) }, ic("play"), live ? "En cours" : "Jouer"),
+          h("button", { class: `round${g.favorite ? " on" : ""}`, title: g.favorite ? "Retirer des favoris" : "Ajouter aux favoris", onclick: () => fav(g) }, ic(g.favorite ? "starf" : "star")),
+          g.dir ? h("button", { class: "round", title: "Ouvrir le dossier du jeu", onclick: () => void invoke("games_folder", { id: g.id }).catch((e) => toast(String(e))) }, ic("folder")) : "",
+          h("button", { class: "round", title: "Plus", onclick: (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(g, r.left, r.bottom + 6); } }, ic("more")),
+        ),
+      ),
+    ),
+    h("div", { class: "d-body" },
+      h("div", { class: "d-main" },
+        g.about ? h("div", { class: "panel" }, h("h3", {}, "À propos"), h("p", { class: "d-about" }, g.about)) : "",
+        h("div", { class: "panel" },
+          h("div", { class: "d-chart-head" }, h("h3", {}, "30 derniers jours"), h("span", { class: "muted" }, month ? dur(month) : "Pas joué")),
+          h("div", { class: "d-chart" },
+            ...days.map((x, i) => h("i", {
+              class: `${i === 29 ? "today" : ""}${x.secs ? "" : " zero"}`,
+              style: `--v:${x.secs ? Math.max(0.06, x.secs / max) : 0}`,
+              title: `${x.d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })} · ${x.secs ? dur(x.secs) : "pas joué"}`,
+            }))),
+          h("div", { class: "d-axis" }, h("span", {}, days[0].d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })), h("span", {}, "Aujourd'hui")),
+        ),
+        g.shots.length ? h("div", { class: "panel" }, h("h3", {}, "Captures d'écran"),
+          h("div", { class: "shots" }, ...g.shots.map((s, i) => {
+            const b = h("button", { class: "shot", onclick: () => lightbox(g.shots.map((x) => x.full), i) }, h("img", { src: s.thumb, alt: "", loading: "lazy", draggable: "false" }));
+            return b;
+          }))) : "",
+      ),
+      h("div", { class: "d-side" },
+        h("div", { class: "panel facts" },
+          fact("pad", "Lanceur", store?.name ?? g.store),
+          fact("clock", "Temps de jeu", g.total ? dur(g.total) : "Jamais joué"),
+          fact("cal", "Dernière partie", live ? "Maintenant" : g.last ? ago(g.last) : "—"),
+          fact("hour", "Partie moyenne", avg ? dur(Math.round(avg)) : "—"),
+          fact("chart", "Parties comptées", String(sessions.length)),
+          first ? fact("trophy", "Première partie avec Sola", new Date(first * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : "",
+        ),
+        h("div", { class: "panel" }, h("h3", {}, "Dernières parties"),
+          sessions.length
+            ? h("div", { class: "sess" }, ...sessions.slice(0, 8).map((s) => h("div", { class: "s-row" }, h("span", {}, fmtDate(s.start)), h("span", { class: "muted" }, fmtHour(s.start)), h("b", {}, dur(s.secs)))))
+            : h("p", { class: "muted small" }, "Les parties lancées pendant que Sola OS tourne apparaîtront ici."),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Grande image (captures d'écran) : flèches pour changer, Échap pour fermer. */
+let lbList: string[] = [];
+let lbIndex = 0;
+function lightbox(list: string[], i: number) {
+  lbList = list;
+  lbIndex = i;
+  const lb = $("lightbox");
+  lb.hidden = false;
+  const show = () => lb.replaceChildren(
+    h("img", { src: lbList[lbIndex], alt: "", draggable: "false" }),
+    h("button", { class: "lb-btn prev", onclick: (e: Event) => { e.stopPropagation(); lbIndex = (lbIndex + lbList.length - 1) % lbList.length; show(); } }, ic("prev")),
+    h("button", { class: "lb-btn next", onclick: (e: Event) => { e.stopPropagation(); lbIndex = (lbIndex + 1) % lbList.length; show(); } }, ic("next")),
+    h("button", { class: "lb-btn close", onclick: () => (lb.hidden = true) }, ic("close")),
+    h("div", { class: "lb-count" }, `${lbIndex + 1} / ${lbList.length}`),
+  );
+  show();
+  lb.onclick = (e) => { if (e.target === lb) lb.hidden = true; };
+  lbKeys = (k: string) => {
+    if (k === "Escape") lb.hidden = true;
+    else if (k === "ArrowLeft") { lbIndex = (lbIndex + lbList.length - 1) % lbList.length; show(); }
+    else if (k === "ArrowRight") { lbIndex = (lbIndex + 1) % lbList.length; show(); }
+  };
+}
+let lbKeys: ((k: string) => void) | null = null;
+document.addEventListener("keydown", (e) => {
+  if (!$("lightbox").hidden && lbKeys) { lbKeys(e.key); e.stopImmediatePropagation(); e.preventDefault(); }
+}, true);

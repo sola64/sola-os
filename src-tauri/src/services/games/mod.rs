@@ -284,6 +284,30 @@ fn steam_lookup(name: &str) -> Option<u32> {
     })
 }
 
+pub fn shots_path(app: &AppHandle, id: &str) -> PathBuf {
+    dir(app).join("covers").join(format!("{}-shots.json", safe(id)))
+}
+
+/// Captures d'écran de la boutique Steam (adresses seulement : les images restent chez Steam).
+fn fetch_shots(app: &AppHandle, g: &Game, steam: u32) -> bool {
+    let to = shots_path(app, &g.id);
+    if to.exists() {
+        return true;
+    }
+    let Ok(t) = crate::services::winrt::http_get(&format!("https://store.steampowered.com/api/appdetails?appids={steam}&filters=screenshots")) else { return false };
+    let Ok(j) = serde_json::from_str::<serde_json::Value>(&t) else { return false };
+    let list: Vec<serde_json::Value> = j[steam.to_string()]["data"]["screenshots"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .take(10)
+                .filter_map(|s| Some(serde_json::json!({ "thumb": s["path_thumbnail"].as_str()?, "full": s["path_full"].as_str()? })))
+                .collect()
+        })
+        .unwrap_or_default();
+    std::fs::write(&to, serde_json::Value::Array(list).to_string()).is_ok()
+}
+
 pub fn about_path(app: &AppHandle, id: &str) -> PathBuf {
     dir(app).join("covers").join(format!("{}.txt", safe(id)))
 }
@@ -361,7 +385,7 @@ fn covers(app: &AppHandle) {
         let (cover, hero, logo, wide, about) = (cover_path(app, &g.id), hero_path(app, &g.id), logo_path(app, &g.id), wide_path(app, &g.id), about_path(app, &g.id));
         let miss = dir(app).join("covers").join(format!("{}.none", safe(&g.id)));
         // Tout est là (le logo, et la jaquette ou la bannière ; plus la vignette large pour Steam).
-        if logo.exists() && about.exists() && (cover.exists() || hero.exists()) && (g.steam_app.is_none() || wide.exists()) {
+        if logo.exists() && about.exists() && (cover.exists() || hero.exists()) && (g.steam_app.is_none() || (wide.exists() && shots_path(app, &g.id).exists())) {
             continue;
         }
         if miss.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().unwrap_or_default().as_secs() < 7 * 86400) {
@@ -376,6 +400,7 @@ fn covers(app: &AppHandle) {
                 steam_art(id, "logo.png", &logo, &assets);
                 steam_art(id, "header.jpg", &wide, &assets);
                 fetch_about(app, &g, Some(id));
+                fetch_shots(app, &g, id);
             }
             None => {
                 wikipedia_art(app, &g);
@@ -459,6 +484,8 @@ pub struct GameView {
     pub wide: Option<String>,
     /// Courte description du jeu.
     pub about: Option<String>,
+    /// Captures d'écran (miniature et grande image).
+    pub shots: Vec<serde_json::Value>,
     pub icon_path: String,
     pub favorite: bool,
     pub hidden: bool,
@@ -483,6 +510,7 @@ pub fn views(app: &AppHandle) -> Vec<GameView> {
                 title_logo: some(logo_path(app, &g.id)),
                 wide: some(wide_path(app, &g.id)),
                 about: std::fs::read_to_string(about_path(app, &g.id)).ok(),
+                shots: std::fs::read_to_string(shots_path(app, &g.id)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
                 logo: (!g.logo.is_empty()).then(|| g.logo.clone()),
                 favorite: lib.favorites.contains(&g.id),
                 hidden: lib.hidden.contains(&g.id),
