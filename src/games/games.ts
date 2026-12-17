@@ -184,7 +184,7 @@ function renderRunning() {
   if (!g) return;
   const bg = g.wide ?? g.hero ?? g.cover;
   box.replaceChildren(
-    h("div", { class: "now-art" }, bg ? img(bg) : "", g.titleLogo && !g.wide ? h("div", { class: "now-logo" }, img(g.titleLogo)) : ""),
+    h("div", { class: "now-art" }, bg ? img(bg) : "", g.titleLogo && !g.wide ? h("div", { class: "now-logo" }, img(g.titleLogo)) : !bg ? nowIcon(g) : ""),
     h("div", { class: "now-text" },
       h("div", { class: "now-label" }, h("span", { class: "pulse" }), "En cours", snap.boost.active ? h("span", { class: "b-on" }, ic("boltf"), "Boost") : ""),
       h("div", { class: "now-name" }, g.name),
@@ -895,3 +895,15 @@ let lbKeys: ((k: string) => void) | null = null;
 document.addEventListener("keydown", (e) => {
   if (!$("lightbox").hidden && lbKeys) { lbKeys(e.key); e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
+
+/** Jeu sans image (Teamfight Tactics…) : son icône, au centre de la carte « En cours ». */
+function nowIcon(g: Game) {
+  const box = h("div", { class: "now-logo icon" }, ic("pad"));
+  const put = (p: string | null) => { if (p) box.replaceChildren(img(p)); };
+  if (g.logo) put(g.logo);
+  else if (g.iconPath) {
+    if (icons.has(g.iconPath)) put(icons.get(g.iconPath)!);
+    else void invoke<string | null>("games_icon", { path: g.iconPath }).then((p) => { icons.set(g.iconPath, p); put(p); }).catch(() => {});
+  }
+  return box;
+}

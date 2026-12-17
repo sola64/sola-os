@@ -253,9 +253,8 @@ pub fn steam_playtime() -> std::collections::HashMap<u32, (u64, i64)> {
 
 fn epic() -> Vec<Game> {
     let dir = PathBuf::from(r"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests");
-    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut out = Vec::new();
-    for e in rd.flatten() {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         if e.path().extension().and_then(|x| x.to_str()) != Some("item") {
             continue;
         }
@@ -282,7 +281,102 @@ fn epic() -> Vec<Game> {
             ..Default::default()
         });
     }
+    // Liste du lanceur Epic absente ou incomplète : chaque jeu garde une copie de son manifeste
+    // dans « .egstore » (dossier du jeu), avec son nom technique et son exe.
+    for root in epic_roots() {
+        for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            let game_dir = e.path();
+            let Some(m) = std::fs::read_dir(game_dir.join(".egstore"))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|f| f.path())
+                .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("manifest"))
+                .max_by_key(|p| p.metadata().map(|m| m.len()).unwrap_or(0))
+            else {
+                continue;
+            };
+            let Some((raw, exe)) = epic_manifest(&m) else { continue };
+            // Nom de build → nom du jeu pour le lanceur (« FortniteReleaseBuilds » → « Fortnite », « SugarStaging » → « Sugar »).
+            let app = ["ReleaseBuilds", "Staging", "Live"].iter().fold(raw, |a, s| a.strip_suffix(s).map(str::to_string).unwrap_or(a));
+            if app.is_empty() || out.iter().any(|g| g.id == format!("epic:{app}")) {
+                continue;
+            }
+            let exe_path = if exe.is_empty() { String::new() } else { game_dir.join(exe.replace('/', "\\")).to_string_lossy().to_string() };
+            let folder = game_dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            // Nom affiché : celui de l'exe du jeu (« Rocket League »), sinon le nom du dossier.
+            let name = Some(&exe_path)
+                .filter(|p| !p.is_empty())
+                .map(|p| crate::services::windows::app_name(crate::modules::screens::app(), p))
+                .filter(|n| {
+                    let l = n.to_lowercase();
+                    !l.trim().is_empty() && !l.ends_with(".exe") && !l.contains("launcher") && !l.contains("bootstrap") && !l.starts_with("play")
+                })
+                .unwrap_or(folder);
+            out.push(Game {
+                id: format!("epic:{app}"),
+                name,
+                store: "epic".into(),
+                launch: format!("com.epicgames.launcher://apps/{app}?action=launch&silent=true"),
+                dir: norm_dir(&game_dir.to_string_lossy()),
+                icon_path: exe_path,
+                ..Default::default()
+            });
+        }
+    }
     out
+}
+
+/// Dossiers où l'installeur Epic range les jeux, sur chaque disque.
+fn epic_roots() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    for l in b'C'..=b'Z' {
+        let d = format!("{}:\\", l as char);
+        for sub in [r"Program Files\Epic Games", r"Program Files (x86)\Epic Games", "Epic Games", r"Games\Epic Games"] {
+            let p = PathBuf::from(&d).join(sub);
+            if p.is_dir() {
+                v.push(p);
+            }
+        }
+    }
+    v
+}
+
+/// Manifeste binaire d'un jeu Epic → (nom technique, exe de lancement).
+fn epic_manifest(path: &Path) -> Option<(String, String)> {
+    let b = std::fs::read(path).ok()?;
+    let u32_at = |i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
+    if u32_at(0)? != 0x44BE_C00C {
+        return None;
+    }
+    let header = u32_at(4)? as usize;
+    let stored = *b.get(36)?;
+    let body = b.get(header..)?;
+    let data = if stored & 1 == 1 { miniz_oxide::inflate::decompress_to_vec_zlib(body).ok()? } else { body.to_vec() };
+    // Méta : taille (4), version (1), niveau (4), fichier (1), id (4), puis les chaînes.
+    let mut p = 14usize;
+    let mut fstring = || -> Option<String> {
+        let len = i32::from_le_bytes(data.get(p..p + 4)?.try_into().ok()?);
+        p += 4;
+        let s = if len > 0 {
+            let n = len as usize;
+            let s = String::from_utf8_lossy(data.get(p..p + n - 1)?).to_string();
+            p += n;
+            s
+        } else if len < 0 {
+            let n = (-len) as usize;
+            let raw = data.get(p..p + (n - 1) * 2)?;
+            p += n * 2;
+            String::from_utf16_lossy(&raw.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())
+        } else {
+            String::new()
+        };
+        Some(s)
+    };
+    let app = fstring()?;
+    let _build = fstring()?;
+    let exe = fstring()?;
+    Some((app, exe))
 }
 
 // ---------------------------------------------------------------- Registre (désinstallation)
@@ -570,5 +664,22 @@ mod tests {
         let v = super::vdf("\"a\" { \"b\" \"1\" \"c\" { \"d\" \"x\\\"y\" } }");
         assert_eq!(v.path(&["a", "b"]).is_some(), true);
         assert_eq!(v.path(&["a", "c"]).unwrap().str("d"), Some("x\"y"));
+    }
+}
+
+#[cfg(test)]
+mod epic_tests {
+    /// Lit les vrais manifestes des jeux Epic installés (s'il y en a) et les affiche.
+    #[test]
+    fn manifests() {
+        for root in super::epic_roots() {
+            for e in std::fs::read_dir(&root).unwrap().flatten() {
+                for m in std::fs::read_dir(e.path().join(".egstore")).into_iter().flatten().flatten() {
+                    if m.path().extension().and_then(|x| x.to_str()) == Some("manifest") {
+                        println!("{:?} → {:?}", m.path(), super::epic_manifest(&m.path()));
+                    }
+                }
+            }
+        }
     }
 }

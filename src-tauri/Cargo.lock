@@ -4110,6 +4110,7 @@ dependencies = [
  "drag",
  "ed25519-dalek",
  "libloading 0.8.9",
+ "miniz_oxide 0.8.9",
  "plist",
  "png",
  "rand_core",
