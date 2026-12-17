@@ -304,15 +304,19 @@ fn epic() -> Vec<Game> {
             }
             let exe_path = if exe.is_empty() { String::new() } else { game_dir.join(exe.replace('/', "\\")).to_string_lossy().to_string() };
             let folder = game_dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            // Nom affiché : celui de l'exe du jeu (« Rocket League »), sinon le nom du dossier.
+            // Nom affiché : celui inscrit dans l'exe de lancement, sinon dans le plus gros exe du jeu
+            // (« RocketLeague.exe » → « Rocket League »), sinon le nom du dossier, aéré.
+            let good = |n: &String| {
+                let l = n.to_lowercase();
+                !l.trim().is_empty() && !l.ends_with(".exe") && !l.contains("launcher") && !l.contains("bootstrap") && !l.starts_with("play") && !l.contains("shipping")
+            };
+            let name_of = |p: &str| crate::services::windows::app_name(crate::modules::screens::app(), p);
             let name = Some(&exe_path)
                 .filter(|p| !p.is_empty())
-                .map(|p| crate::services::windows::app_name(crate::modules::screens::app(), p))
-                .filter(|n| {
-                    let l = n.to_lowercase();
-                    !l.trim().is_empty() && !l.ends_with(".exe") && !l.contains("launcher") && !l.contains("bootstrap") && !l.starts_with("play")
-                })
-                .unwrap_or(folder);
+                .map(|p| name_of(p))
+                .filter(good)
+                .or_else(|| biggest_exe(&game_dir).map(|p| name_of(&p.to_string_lossy())).filter(good))
+                .unwrap_or_else(|| spaced(&folder));
             out.push(Game {
                 id: format!("epic:{app}"),
                 name,
@@ -682,4 +686,43 @@ mod epic_tests {
             }
         }
     }
+}
+
+/// Le plus gros .exe du jeu (sur 3 niveaux de dossiers), hors outils (installeurs, rapports…).
+fn biggest_exe(dir: &Path) -> Option<PathBuf> {
+    fn walk(d: &Path, depth: u8, best: &mut Option<(u64, PathBuf)>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if depth < 3 {
+                    walk(&p, depth + 1, best);
+                }
+                continue;
+            }
+            let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if !n.ends_with(".exe") || ["crash", "unins", "setup", "redist", "launcher", "bootstrap", "report", "eac", "battleye", "helper"].iter().any(|w| n.contains(w)) {
+                continue;
+            }
+            let len = e.metadata().map(|m| m.len()).unwrap_or(0);
+            if best.as_ref().is_none_or(|(l, _)| len > *l) {
+                *best = Some((len, p));
+            }
+        }
+    }
+    let mut best = None;
+    walk(dir, 0, &mut best);
+    best.map(|(_, p)| p)
+}
+
+/// « GTAVEnhanced » → « GTAV Enhanced », « rocketleague » reste tel quel (rien à couper).
+fn spaced(s: &str) -> String {
+    let mut out = String::new();
+    let cs: Vec<char> = s.chars().collect();
+    for (i, &c) in cs.iter().enumerate() {
+        if i > 0 && c.is_uppercase() && cs[i - 1].is_lowercase() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
 }

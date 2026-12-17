@@ -280,7 +280,7 @@ function resumeRow(gs: Game[]) {
       const bg = g.wide ?? g.hero ?? g.cover;
       const card = h("button", { class: `wide${g.id === snap.running ? " live" : ""}`, "data-id": g.id, style: `--tint:${STORES[g.store]?.color}` },
         bg ? img(bg, `w-bg${g.wide ? "" : " blur"}`) : h("div", { class: "w-bg grad" }),
-        !g.wide && g.titleLogo ? h("div", { class: "w-logo" }, img(g.titleLogo)) : "",
+        !g.wide && g.titleLogo ? h("div", { class: "w-logo" }, img(g.titleLogo)) : !bg ? h("div", { class: "w-logo w-icon" }, nowIcon(g)) : "",
         h("div", { class: "w-meta" },
           h("span", { class: "w-name" }, g.name),
           h("span", { class: "w-sub" }, g.id === snap.running ? "En cours" : `${ago(g.last)} · ${dur(g.total, true)}`)),
@@ -604,9 +604,11 @@ function setView(v: string) {
   view = v;
   document.querySelectorAll<HTMLElement>("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === (v === "game" ? backView : v)));
   const games = ["library", "favorites", "recent"].includes(v);
+  if (!games) $("mini").classList.remove("on");
   document.querySelectorAll<HTMLElement>(".view").forEach((s) => s.classList.toggle("on", s.dataset.view === (games ? "games" : v)));
   render();
   if (games) $("scroll").scrollTop = 0;
+  if (games) onScroll(); else document.querySelector(".top")!.classList.remove("solid");
 }
 document.querySelectorAll<HTMLElement>("#nav button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view!)));
 $("q").addEventListener("input", () => { if (!["library", "favorites", "recent"].includes(view)) setView("library"); else renderGames(); });
@@ -906,4 +908,8 @@ function nowIcon(g: Game) {
     else void invoke<string | null>("games_icon", { path: g.iconPath }).then((p) => { icons.set(g.iconPath, p); put(p); }).catch(() => {});
   }
   return box;
+}
+// Fiche et autres pages : la barre du haut devient opaque quand on fait défiler.
+for (const id of ["detail", "stats", "boost", "settings"]) {
+  $(id).addEventListener("scroll", (e) => document.querySelector(".top")!.classList.toggle("solid", (e.target as HTMLElement).scrollTop > 30), { passive: true });
 }

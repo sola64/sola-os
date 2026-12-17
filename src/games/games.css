@@ -1868,3 +1868,13 @@ button {
   color: color-mix(in srgb, var(--game) 80%, #fff);
   font-size: 30px;
 }
+.w-icon .now-logo.icon {
+  position: absolute;
+  inset: 0;
+  font-size: 34px;
+}
+.w-icon .now-logo.icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
