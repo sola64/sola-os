@@ -130,6 +130,10 @@ let view = "library";
 let store = "";
 let selected = "";
 let sortMode = localStorage.getItem("games.sort") ?? "name";
+let heroAt = Date.now();
+let userPicked = 0;
+let heroHover = false;
+const SPOT_MS = 9000;
 const icons = new Map<string, string | null>();
 
 async function load() {
@@ -320,7 +324,8 @@ function renderGames() {
   }
 }
 
-function select(id: string) {
+function select(id: string, user = true) {
+  if (user) userPicked = Date.now();
   if (selected === id) return;
   selected = id;
   document.querySelectorAll(".card").forEach((c) => c.classList.toggle("sel", (c as HTMLElement).dataset.id === id));
@@ -348,6 +353,7 @@ function ambient(g: Game) {
 }
 
 function renderHero() {
+  heroAt = Date.now();
   const g = snap.games.find((x) => x.id === selected);
   const hero = $("hero");
   renderMini();
@@ -364,6 +370,7 @@ function renderHero() {
       ? h("div", { class: `h-bg${g.hero ? "" : " blur"}`, style: `background-image:url("${src(banner)}")` })
       : h("div", { class: "h-bg deco", style: g.titleLogo ? `--logo:url("${src(g.titleLogo)}")` : "" }),
     h("div", { class: "h-shade" }),
+    spotDots(g.id),
     h("div", { class: "h-body" },
       title,
       g.about ? h("p", { class: "h-about" }, g.about) : "",
@@ -380,6 +387,7 @@ function renderHero() {
       ),
     ),
   );
+  decoIcon(hero, g);
 }
 
 async function play(g: Game) {
@@ -517,11 +525,15 @@ async function renderStats() {
       h("div", { class: "legend" }, "Moins", ...[0, 1, 2, 3, 4].map((l) => h("i", { class: `l${l}` })), "Plus")),
     h("div", { class: "two" },
       h("div", { class: "panel" }, h("h3", {}, "Jeux les plus joués"),
-        top.length ? h("div", { class: "bars" }, ...top.slice(0, 8).map(([id, g]) => {
+        top.length ? h("div", { class: "rank" }, ...top.slice(0, 8).map(([id, g], i) => {
           const game = byId.get(id)!;
-          return h("button", { class: "bar", onclick: () => { selected = id; setView("library"); } },
-            h("span", { class: "b-name" }, game.name),
-            h("span", { class: "b-track" }, h("i", { style: `width:${Math.max(2, (g.total / top[0][1].total) * 100)}%;background:${STORES[game.store]?.color}` })),
+          const thumb = game.cover ?? game.wide ?? game.hero;
+          return h("button", { class: `r-row${i === 0 ? " first" : ""}`, onclick: () => openDetail(id), style: `--tint:${STORES[game.store]?.color}` },
+            h("span", { class: "r-n" }, String(i + 1)),
+            h("span", { class: "r-art" }, thumb ? img(thumb) : game.titleLogo ? img(game.titleLogo) : ic("pad")),
+            h("span", { class: "r-text" },
+              h("span", { class: "r-name" }, game.name),
+              h("span", { class: "b-track" }, h("i", { style: `width:${Math.max(2, (g.total / top[0][1].total) * 100)}%` }))),
             h("span", { class: "b-val" }, dur(g.total, true)));
         })) : h("p", { class: "muted" }, "Lance un jeu : il apparaîtra ici.")),
       h("div", { class: "panel" }, h("h3", {}, "Tes habitudes"), habits),
@@ -868,6 +880,7 @@ async function renderDetail() {
       ),
     ),
   );
+  decoIcon(box, g);
 }
 
 /** Grande image (captures d'écran) : flèches pour changer, Échap pour fermer. */
@@ -912,4 +925,52 @@ function nowIcon(g: Game) {
 // Fiche et autres pages : la barre du haut devient opaque quand on fait défiler.
 for (const id of ["detail", "stats", "boost", "settings"]) {
   $(id).addEventListener("scroll", (e) => document.querySelector(".top")!.classList.toggle("solid", (e.target as HTMLElement).scrollTop > 30), { passive: true });
+}
+
+// ---------------------------------------------------------------- « À la une »
+// Quand tu ne touches à rien, l'affiche passe d'un jeu à l'autre (favoris, puis joués récemment).
+function spotlight(): Game[] {
+  const pool = visible().filter((g) => g.hero || g.cover || g.titleLogo);
+  const out: Game[] = [];
+  for (const g of [...pool.filter((x) => x.favorite), ...pool.filter((x) => x.last).sort((a, b) => b.last - a.last)]) {
+    if (!out.includes(g)) out.push(g);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+function spotDots(id: string) {
+  const list = spotlight();
+  if (view !== "library" || list.length < 2 || !list.some((g) => g.id === id)) return "";
+  return h("div", { class: "spot" },
+    ...list.map((g) => h("button", {
+      class: `dot-s${g.id === id ? " on" : ""}`,
+      title: g.name,
+      style: `--ms:${SPOT_MS}ms`,
+      onclick: () => select(g.id),
+    }, h("i"))));
+}
+setInterval(() => {
+  if (Date.now() - heroAt < SPOT_MS) return;
+  if (view !== "library" || heroHover || document.hidden || !$("menu").hidden || ($("q") as HTMLInputElement).value) return;
+  if (Date.now() - userPicked < 60000 || $("scroll").scrollTop > 120 || snap.running) return;
+  const list = spotlight();
+  if (list.length < 2) return;
+  const i = list.findIndex((g) => g.id === selected);
+  select(list[(i + 1) % list.length].id, false);
+}, 400);
+$("hero").addEventListener("pointerenter", () => { heroHover = true; $("hero").classList.add("paused"); });
+// La souris repart : le compte à rebours reprend du début (la barre aussi).
+$("hero").addEventListener("pointerleave", () => {
+  heroHover = false;
+  $("hero").classList.remove("paused");
+  heroAt = Date.now();
+  document.querySelectorAll<HTMLElement>(".dot-s.on i").forEach((i) => { i.style.animation = "none"; void i.offsetWidth; i.style.animation = ""; });
+});
+
+/** Jeu sans aucune image (Fortnite…) : son icône en filigrane sur l'affiche, comme un logo. */
+function decoIcon(root: HTMLElement, g: Game) {
+  if (g.hero || g.cover || g.titleLogo || !g.iconPath) return;
+  const set = (p: string | null) => { if (p) root.querySelector<HTMLElement>(".h-bg.deco")?.style.setProperty("--logo", `url("${src(p)}")`); };
+  if (icons.has(g.iconPath)) set(icons.get(g.iconPath)!);
+  else void invoke<string | null>("games_icon", { path: g.iconPath }).then((p) => { icons.set(g.iconPath, p); set(p); }).catch(() => {});
 }
