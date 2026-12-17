@@ -158,6 +158,7 @@ function list(): Game[] {
 }
 
 function render() {
+  void renderWeek();
   const all = visible();
   $("count").textContent = `${all.length} jeu${all.length > 1 ? "x" : ""}`;
   renderStores();
@@ -394,11 +395,48 @@ async function play(g: Game) {
   if (g.id === snap.running) return toast(`${g.name} est déjà lancé.`);
   try {
     await invoke("games_launch", { id: g.id });
-    toast(`Lancement de ${g.name}…`);
+    launching(g);
     document.querySelector(`.card[data-id="${CSS.escape(g.id)}"]`)?.classList.add("launch");
   } catch (e) {
     toast(String(e));
   }
+}
+
+/** Écran de lancement : l'image du jeu qui s'approche, son logo, puis « C'est parti ! » quand il tourne. */
+let launchFor = "";
+let launchTimer = 0;
+function launching(g: Game) {
+  const el = $("launching");
+  launchFor = g.id;
+  const bg = g.hero ?? g.cover ?? g.wide;
+  el.replaceChildren(
+    h("div", { class: "l-bg", style: bg ? `background-image:url("${src(bg)}")` : "" }),
+    h("div", { class: "l-shade" }),
+    h("div", { class: "l-center" },
+      g.titleLogo ? h("div", { class: "l-logo" }, img(g.titleLogo)) : h("div", { class: "l-title" }, g.name),
+      h("div", { class: "l-state", id: "l-state" }, h("span", { class: "l-spin" }), "Lancement…"),
+      h("div", { class: "l-bar" }, h("i")),
+    ),
+  );
+  el.hidden = false;
+  el.classList.remove("out");
+  el.onclick = () => endLaunch();
+  clearTimeout(launchTimer);
+  launchTimer = window.setTimeout(() => endLaunch(), 14000);
+}
+function endLaunch(ok = false) {
+  const el = $("launching");
+  if (el.hidden) return;
+  clearTimeout(launchTimer);
+  if (ok) {
+    const s = document.getElementById("l-state");
+    if (s) s.replaceChildren(ic("play"), "C'est parti !");
+    el.classList.add("ok");
+  }
+  launchTimer = window.setTimeout(() => {
+    el.classList.add("out");
+    launchTimer = window.setTimeout(() => { el.hidden = true; el.classList.remove("ok", "out"); launchFor = ""; }, 450);
+  }, ok ? 1100 : 0);
 }
 
 async function fav(g: Game) {
@@ -546,21 +584,24 @@ function renderBoost() {
   const b = snap.boost;
   const set = async (patch: Partial<Opts>) => { opts = await api.setModuleOptions<Opts>("games", patch); renderBoost(); };
   const live = snap.games.find((g) => g.id === snap.running);
-  const check = (ok: boolean, label: string, sub: string) => h("div", { class: `chk${ok ? " ok" : ""}` }, h("span", { class: "c-dot" }), h("div", {}, h("b", {}, label), h("span", {}, sub)));
+  const state = b.active ? "on" : opts.boost ? "ready" : "off";
+  const tile = (ok: boolean, icon: string, label: string, sub: string) =>
+    h("div", { class: `b-tile${ok ? " ok" : ""}` }, h("div", { class: "b-ic" }, ic(icon)), h("b", {}, label), h("span", {}, sub), h("i", { class: "b-led" }));
   $("boost").replaceChildren(
-    h("div", { class: "page-head" }, h("h2", {}, "Boost"), h("p", {}, "Pendant une partie, Sola OS met ton PC en mode performance, puis remet tout comme avant quand tu quittes le jeu.")),
-    h("div", { class: `panel boost-card${b.active ? " on" : ""}` },
-      h("div", { class: "bolt" }, ic(b.active ? "boltf" : "bolt")),
-      h("div", {},
-        h("div", { class: "r-big" }, b.active ? `Boost actif${live ? ` · ${live.name}` : ""}` : opts.boost ? "Prêt pour ta prochaine partie" : "Boost désactivé"),
-        h("div", { class: "r-sub" }, b.active ? "Il s'arrêtera tout seul à la fin de la partie." : "Il démarre tout seul quand un jeu de ta bibliothèque se lance.")),
+    h("div", { class: `b-hero ${state}` },
+      h("div", { class: "b-ring" }, h("div", { class: "b-core" }, ic(b.active ? "boltf" : "bolt"))),
+      h("div", { class: "b-text" },
+        h("div", { class: "r-label" }, "Boost"),
+        h("div", { class: "b-title" }, b.active ? `Actif · ${live?.name ?? "partie en cours"}` : opts.boost ? "Prêt pour ta prochaine partie" : "Désactivé"),
+        h("p", {}, b.active ? "Ton PC est en mode performance. Tout redevient comme avant à la fin de la partie." : "Pendant une partie, Sola OS met ton PC en mode performance, puis remet tout comme avant quand tu quittes le jeu."),
+      ),
       toggle(opts.boost, (v) => void set({ boost: v })),
     ),
-    h("div", { class: "panel" }, h("h3", {}, "Ce que fait le Boost"),
-      check(b.active ? b.powerPlan : opts.boost, "Plan « Performances élevées »", b.noHighPlan ? "Ce PC n'a pas ce plan (fréquent sur les portables récents) : rien n'est changé." : "Le processeur reste à pleine vitesse au lieu d'économiser l'énergie."),
-      check(b.active ? b.timer : opts.boost, "Minuterie précise (1 ms)", "Images plus régulières dans les jeux qui en profitent."),
-      check(b.active ? b.priority : opts.boost && opts.boostPriority, "Priorité du jeu", "Le jeu passe avant les applis en arrière-plan."),
-      check(opts.boost, "Sola OS au ralenti", "Animations et relevés de Sola OS en pause pendant les jeux en plein écran."),
+    h("div", { class: "b-grid" },
+      tile(b.active ? b.powerPlan : opts.boost && !b.noHighPlan, "bolt", "Performances élevées", b.noHighPlan ? "Ce PC n'a pas ce plan : rien n'est changé." : "Le processeur reste à pleine vitesse."),
+      tile(b.active ? b.timer : opts.boost, "clock", "Minuterie précise", "Images plus régulières (1 ms)."),
+      tile(b.active ? b.priority : opts.boost && opts.boostPriority, "trophy", "Priorité au jeu", opts.boostPriority ? "Le jeu passe avant le reste." : "Désactivée (option plus bas)."),
+      tile(opts.boost, "pad", "Sola OS au ralenti", "Animations en pause en plein écran."),
     ),
     h("div", { class: "panel" }, h("h3", {}, "Options"),
       row("Donner la priorité au jeu", "« Supérieure à la normale ». Jamais pour les jeux à anti-triche (Valorant, League of Legends, Fortnite…), qu'on ne touche pas.", toggle(opts.boostPriority, (v) => void set({ boostPriority: v }))),
@@ -730,8 +771,10 @@ requestAnimationFrame(padLoop);
 let pending = 0;
 const reload = () => { clearTimeout(pending); pending = window.setTimeout(() => void load(), 250); };
 void on("games://changed", reload);
-void on<string | null>("games://running", (id) => { snap.running = id; reload(); });
-void on("games://show", () => { void load(); const a = $("app"); a.classList.remove("pop"); void a.offsetWidth; a.classList.add("pop"); });
+void on<string | null>("games://running", (id) => { snap.running = id; if (id && id === launchFor) endLaunch(true); reload(); });
+void on("games://show", () => { void load(); const a = $("app"); a.classList.remove("pop", "intro"); void a.offsetWidth; a.classList.add("pop", "intro"); });
+document.querySelectorAll<HTMLElement>("#nav button").forEach((b, i) => b.style.setProperty("--i", String(i)));
+$("app").classList.add("intro");
 void on<string>("games://page", (p) => {
   // « stats » ou « library:steam:730 » (un onglet, puis un jeu choisi).
   const [v, ...rest] = p.split(":");
@@ -973,4 +1016,28 @@ function decoIcon(root: HTMLElement, g: Game) {
   const set = (p: string | null) => { if (p) root.querySelector<HTMLElement>(".h-bg.deco")?.style.setProperty("--logo", `url("${src(p)}")`); };
   if (icons.has(g.iconPath)) set(icons.get(g.iconPath)!);
   else void invoke<string | null>("games_icon", { path: g.iconPath }).then((p) => { icons.set(g.iconPath, p); set(p); }).catch(() => {});
+}
+
+// ---------------------------------------------------------------- ta semaine (barre latérale)
+async function renderWeek() {
+  const st = await invoke<Stats>("games_stats").catch(() => null);
+  const box = $("week");
+  if (!st) return box.replaceChildren();
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const days = new Array(7).fill(0);
+  for (const s of st.sessions) {
+    const d = Math.floor((s.start * 1000 - monday.getTime()) / 86400000);
+    if (d >= 0 && d < 7) days[d] += s.secs;
+  }
+  const total = days.reduce((a, b) => a + b, 0);
+  const max = Math.max(1800, ...days);
+  const today = (now.getDay() + 6) % 7;
+  box.replaceChildren(
+    h("div", { class: "wk-head" }, h("span", {}, "Cette semaine"), h("b", {}, total ? dur(total, true) : "—")),
+    h("div", { class: "wk-bars" }, ...days.map((v, i) => h("div", { class: `wk-d${i === today ? " today" : ""}${i > today ? " later" : ""}`, title: v ? dur(v) : "" },
+      h("i", { style: `--v:${v ? Math.max(0.12, v / max) : 0}` }), h("span", {}, "LMMJVSD"[i])))),
+  );
 }
