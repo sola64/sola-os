@@ -1080,7 +1080,7 @@ input[type="range"]:active::-webkit-slider-thumb {
 .nav-item[data-page="island"] { --tile: linear-gradient(160deg, #3a3a3c, #1c1c1e); }
 .nav-item[data-page="menubar"] { --tile: linear-gradient(160deg, #40a9ff, #0a84ff); }
 .nav-item[data-page="corners"] { --tile: linear-gradient(160deg, #5ee38a, #30d158); }
-.nav-item[data-page="dock"] { --tile: linear-gradient(160deg, #70d7ff, #32ade6); }
+.nav-item[data-page="bar"] { --tile: linear-gradient(160deg, #70d7ff, #32ade6); }
 .nav-item[data-page="launcher"] { --tile: linear-gradient(160deg, #ff6482, #ff375f); }
 .nav-item[data-page="widgets"] { --tile: linear-gradient(160deg, #da8fff, #bf5af2); }
 .nav-item[data-page="general"] { --tile: linear-gradient(160deg, #a1a1a6, #7c7c80); }
@@ -1132,7 +1132,7 @@ input[type="range"]:active::-webkit-slider-thumb {
   color: #fff;
 }
 .module-icon[data-id="island"] { --tile: linear-gradient(160deg, #3a3a3c, #1c1c1e); }
-.module-icon[data-id="dock"] { --tile: linear-gradient(160deg, #70d7ff, #32ade6); }
+.module-icon[data-id="bar"] { --tile: linear-gradient(160deg, #70d7ff, #32ade6); }
 .module-icon[data-id="launcher"] { --tile: linear-gradient(160deg, #ff6482, #ff375f); }
 .module-icon[data-id="widgets"] { --tile: linear-gradient(160deg, #da8fff, #bf5af2); }
 .module-icon[data-id="menubar"] { --tile: linear-gradient(160deg, #40a9ff, #0a84ff); }

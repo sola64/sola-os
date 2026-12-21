@@ -15,8 +15,6 @@ pub mod typing;
 pub mod iphone_audio;
 pub mod desktops;
 mod fp_tables;
-#[cfg(windows)]
-pub mod jumplist;
 pub mod quicklook;
 pub mod attention;
 pub mod audio;
@@ -48,7 +46,6 @@ pub mod screenshot;
 pub mod volume;
 pub mod weather;
 pub mod windows;
-pub mod winevents;
 pub mod winrt;
 
 use tauri::{AppHandle, Manager};
@@ -83,7 +80,6 @@ pub fn init(app: &AppHandle) {
     system::start(app);
     status::start(app);
     notifications::start(app);
-    winevents::start();
     typing::start();
     updates::start();
     resume::start();

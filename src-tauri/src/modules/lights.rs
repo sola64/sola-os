@@ -110,9 +110,6 @@ pub fn action(kind: &str) {
             return;
         }
         let h = HWND(t as _);
-        if kind == "min" {
-            crate::modules::genie::presnap(t);
-        }
         let cmd = match kind {
             "close" => SC_CLOSE,
             "min" => SC_MINIMIZE,

@@ -1,0 +1,3 @@
+# Bibliothèque C incluse : la barre démarre aussi sur un Windows neuf, sans « VC++ redistributable ».
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

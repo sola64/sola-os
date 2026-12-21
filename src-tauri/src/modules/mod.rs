@@ -6,7 +6,7 @@
 //!   2. l'ajouter dans `registry()` ;
 //!   3. créer la page `src/modules/<id>/index.html` et la déclarer dans `vite.config.ts`.
 
-pub mod dock;
+pub mod bar;
 pub mod glass;
 pub mod island;
 pub mod launcher;
@@ -25,7 +25,6 @@ pub mod stage;
 pub mod snap;
 pub mod mission;
 pub mod screensaver;
-pub mod genie;
 pub mod lights;
 pub mod widgets;
 pub mod notch;
@@ -93,17 +92,17 @@ pub fn registry() -> Vec<ModuleDef> {
             on_options: noop,
         },
         ModuleDef {
-            id: dock::ID,
-            name: "Dock",
-            description: "Tes applis favorites et ouvertes, en bas de l'écran.",
+            id: bar::ID,
+            name: "Barre des tâches",
+            description: "Remplace celle de Windows : tes applis, la musique, la météo et l'heure.",
             icon: "dock",
             available: true,
             listed: true,
-            enabled_by_default: false,
-            default_options: dock::default_options,
-            open: dock::open,
-            close: dock::close,
-            on_options: dock::on_options,
+            enabled_by_default: true,
+            default_options: bar::default_options,
+            open: bar::open,
+            close: bar::close,
+            on_options: bar::on_options,
         },
         ModuleDef {
             id: launcher::ID,
@@ -303,7 +302,7 @@ pub fn start_enabled(app: &AppHandle) {
     defs.sort_by_key(|m| m.id != notch::ID);
     // Démarrage en deux temps : d'abord ce qui se voit (Island, barre des menus, Dock), puis le reste
     // (widgets, fenêtres cachées comme le lanceur ou le sélecteur) une fois l'écran déjà en place.
-    const FIRST: [&str; 4] = [notch::ID, island::ID, "menubar", "dock"];
+    const FIRST: [&str; 4] = [notch::ID, island::ID, "menubar", bar::ID];
     let t0 = std::time::Instant::now();
     let mut later = Vec::new();
     for m in defs {

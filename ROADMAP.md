@@ -94,7 +94,12 @@ Quand tout est porté : désactiver le module NotchIsland, réactiver l'Island d
 
 ---
 
-## 🧪 Phase 2 — Dock *(première version codée, à tester — référence : le Dock de macOS)*
+## ✅ Phase 2 — Barre des tâches
+
+Le Dock a été remplacé (décembre 2026) par une barre des tâches complète : dossier `bar/`, programme `sola-bar.exe` lancé par
+`src-tauri/src/modules/bar.rs`, d'après Lucent Obsidian (MIT). Compiler : `scripts/build-bar.ps1`. Ce qui suit décrit l'ancien Dock.
+
+### Ancien Dock *(retiré)*
 
 Fait : modules/dock.rs + src/modules/dock/ ; services/windows.rs (fenêtres ouvertes, activer / réduire / fermer,
 nom et icône des applis). Grossissement magnétique (cloche, un ressort par icône), applis épinglées = Favoris,

@@ -19,14 +19,10 @@ pub struct Slot {
 }
 
 /// Miniatures enregistrées : (fenêtre qui affiche, fenêtre source) → identifiant DWM.
-/// Plusieurs fenêtres peuvent en afficher (Dock, Mission Control).
+/// Plusieurs fenêtres peuvent en afficher (Mission Control, bascule Alt+Tab).
 static THUMBS: Mutex<Option<HashMap<(isize, isize), isize>>> = Mutex::new(None);
 
-pub fn set(app: &AppHandle, label: String, slots: Vec<Slot>) {
-    set_in(app, label, slots);
-}
-
-/// Même chose pour n'importe quelle fenêtre de Sola (ex. Mission Control).
+/// Place les miniatures dans une fenêtre de Sola (liste vide = tout retirer).
 pub fn set_in(app: &AppHandle, label: String, slots: Vec<Slot>) {
     // Thread de l'interface : DWM + accès à la fenêtre sans risque.
     let _ = app.run_on_main_thread(move || {

@@ -261,7 +261,6 @@ pub fn toggle(hwnd: &str) {
     #[cfg(windows)]
     if let Some(h) = parse_hwnd(hwnd) {
         if win::is_foreground(h) && !win::is_minimized(h) {
-            crate::modules::genie::presnap(h);
             win::minimize(h);
         } else {
             win::activate(h);
@@ -287,17 +286,6 @@ pub fn minimize(hwnd: &str) {
     }
     #[cfg(not(windows))]
     let _ = hwnd;
-}
-
-/// Chemin de l'exe d'un processus.
-pub fn exe_of_pid(pid: u32) -> Option<String> {
-    #[cfg(windows)]
-    return win::exe_of(pid);
-    #[cfg(not(windows))]
-    {
-        let _ = pid;
-        None
-    }
 }
 
 pub fn close(hwnd: &str) {

@@ -55,7 +55,6 @@ pub fn run() {
                 .build(),
         )
         .manage(modules::island::IslandState::default())
-        .manage(modules::dock::DockState::default())
         .manage(modules::widgets::WidgetsState::default())
         .manage(modules::menubar::MenubarState::default())
         .invoke_handler(tauri::generate_handler![
@@ -99,8 +98,7 @@ pub fn run() {
             commands::lock_unlock,
             commands::stage_get,
             commands::keyboard_get,
-            commands::dock_jumplist,
-            commands::dock_jumplist_open,
+            commands::bar_settings,
             commands::keyboard_next,
             commands::taskbar_buttons,
             commands::stage_set,
@@ -119,8 +117,6 @@ pub fn run() {
             commands::bt_paired,
             commands::night_light_get,
             commands::night_light_set,
-            commands::genie_play,
-            commands::genie_done,
             commands::mission_slots,
             commands::switcher_preview,
             commands::switcher_close,
@@ -237,7 +233,6 @@ pub fn run() {
             commands::glass_exclude,
             commands::glass_frame,
             commands::debug_log,
-            commands::dock_set_hit_rect,
             commands::win_list,
             commands::win_toggle,
             commands::win_activate,
@@ -263,7 +258,6 @@ pub fn run() {
             commands::wallpaper_preview,
             commands::theme_pick_wallpaper,
             commands::theme_pick_icons,
-            commands::dock_previews,
             commands::attention_list,
             commands::favorites_reorder,
             commands::notch_status,
@@ -276,15 +270,14 @@ pub fn run() {
             modules::screens::mark_main_thread(&handle);
             config::migrate_legacy(&handle);
             themes::install_bundled(&handle);
-            let mut cfg = config::load(&handle);
-            modules::dock::migrate(&mut cfg);
+            let cfg = config::load(&handle);
             config::save(&handle, &cfg);
             app.manage(config::ConfigState(Mutex::new(cfg)));
 
             // « --quit » alors que Sola OS ne tournait pas : on répare seulement la barre des tâches
             // (au cas où il l'aurait laissée cachée), puis on s'arrête.
             if std::env::args().any(|a| a == "--quit") {
-                modules::dock::cleanup(&handle);
+                modules::bar::stop();
                 config::log("désinstallation : barre des tâches rendue");
                 std::process::exit(0);
             }
@@ -299,8 +292,6 @@ pub fn run() {
             services::init(&handle);
             config::log(&format!("démarrage : services prêts en {} ms", t_srv.elapsed().as_millis()));
 
-            // Sola s'était arrêté net en cachant la barre Windows ? On la rend.
-            modules::dock::recover(&handle);
             tray::create(&handle)?;
             modules::start_enabled(&handle);
             themes::spawn_watcher(handle.clone());
@@ -334,7 +325,7 @@ pub fn run() {
         // Fermeture : on rend la barre des tâches Windows et la place réservée par le Dock.
         if let RunEvent::Exit = event {
             services::games::boost::off(app); // plan d'alimentation d'origine remis
-            modules::dock::cleanup(app);
+            modules::bar::stop();
             modules::menubar::cleanup(app);
             return;
         }

@@ -354,7 +354,7 @@ async function iconsRow() {
   return h("div", { class: "row" },
     h("div", { class: "row-text" },
       h("div", { class: "row-title" }, "Icônes d'applis harmonisées"),
-      h("div", { class: "row-sub" }, "Comme sur Mac : toutes les icônes en carré arrondi (Dock, Launchpad, Alt+Tab)."),
+      h("div", { class: "row-sub" }, "Comme sur Mac : toutes les icônes en carré arrondi (Launchpad, Alt+Tab)."),
     ),
     switchEl(cur !== "original", (v) => void invoke("icons_set", { value: v ? "uniform" : "original" })),
   );
@@ -751,93 +751,20 @@ function playerRow(current: string) {
   );
 }
 
-// ---------- Dock ----------
-const DOCK_FIELDS: { key: string; kind: "switch" | "range"; title: string; sub: string; min?: number; max?: number; step?: number; unit?: string }[] = [
-  { key: "iconSize", kind: "range", title: "Taille des icônes", sub: "40 px correspond au Dock du Mac.", min: 28, max: 72, step: 2, unit: "px" },
-  { key: "magnify", kind: "range", title: "Grossissement", sub: "Agrandissement magnétique sous la souris (0 = aucun).", min: 0, max: 120, step: 5, unit: "%" },
-  { key: "allScreens", kind: "switch", title: "Sur tous les écrans", sub: "Un Dock en bas de chaque écran (sinon : seulement l'écran principal)." },
-  { key: "autohide", kind: "switch", title: "Masquage automatique", sub: "Le Dock se cache ; touche le bas de l'écran pour le faire revenir." },
-  { key: "smartHide", kind: "switch", title: "Masquage intelligent", sub: "Si Windows ne laisse pas la place en bas, le Dock ne rentre que quand une fenêtre agrandie passe dessous." },
-  { key: "reserveSpace", kind: "switch", title: "Réserver la place", sub: "Les fenêtres agrandies s'arrêtent au-dessus du Dock." },
-  { key: "showMinimized", kind: "switch", title: "Fenêtres réduites", sub: "Une miniature de chaque fenêtre réduite, à droite du Dock (comme sur Mac)." },
-  { key: "showRunning", kind: "switch", title: "Applis ouvertes", sub: "Affiche aussi les applis ouvertes non épinglées, après le séparateur." },
-  { key: "hideWindowsTaskbar", kind: "switch", title: "Remplacer la barre des tâches Windows", sub: "Le Dock prend sa place. Elle revient si le Dock est désactivé ou Sola OS fermé." },
-  { key: "bottomMargin", kind: "range", title: "Distance au bord de l'écran", sub: "", min: 0, max: 24, step: 1, unit: "px" },
-  { key: "bgOpacity", kind: "range", title: "Opacité du fond", sub: "Avec l'effet de verre : plus bas, plus de verre visible.", min: 0, max: 100, step: 5, unit: "%" },
-  { key: "glass", kind: "switch", title: "Liquid Glass", sub: "Effet de verre sur ce qu'il y a derrière. L'élément devient invisible dans les captures d'écran." },
-  { key: "captureVisible", kind: "switch", title: "Visible en capture et en stream", sub: "Apparaît dans les captures et les streams (Discord, OBS). Remplace le verre par un fond translucide." },
-  { key: "glassBlur", kind: "range", title: "Flou du verre", sub: "", min: 0, max: 1, step: 0.05, unit: "" },
-  { key: "glassRefraction", kind: "range", title: "Déformation des bords", sub: "Intensité de la déformation sur les bords.", min: 0, max: 1, step: 0.05, unit: "" },
-];
-
-function renderDock() {
-  const m = snap.modules.find((x) => x.id === "dock") as ModuleInfo<Record<string, number | boolean>> | undefined;
-  const box = $("dock-options");
+// ---------- Barre des tâches ----------
+function renderBar() {
+  const m = snap.modules.find((x) => x.id === "bar");
+  const box = $("bar-options");
   if (!m) return box.replaceChildren();
-  const o = m.options;
-  const rows: HTMLElement[] = [
-    h("div", { class: "row" },
-      h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Activer le Dock"), h("div", { class: "row-sub" }, "Barre d'applis en bas de l'écran.")),
-      switchEl(m.enabled, (v) => toggleModule(m, v, document.createElement("div"))),
-    ),
-  ];
-  // Bord de l écran (comme dans les réglages du Dock sur Mac).
-  const pos = String(o.position ?? "bottom");
-  rows.push(h("div", { class: "row" },
-    h("div", { class: "row-text" }, h("div", { class: "row-title" }, "Position à l'écran"), h("div", { class: "row-sub" }, "En bas, à gauche ou à droite. Sur un côté, le verre est remplacé par un fond translucide.")),
-    h("div", { class: "seg" }, ...([["left", "Gauche"], ["bottom", "En bas"], ["right", "Droite"]] as const).map(([k, label]) =>
-      h("button", {
-        class: k === pos ? "active" : "",
-        onclick: async () => {
-          if (k === pos) return;
-          await api.setModuleOptions("dock", { position: k });
-          await refresh();
-        },
-      }, label))),
-  ));
-  let pending: Record<string, unknown> = {};
-  let timer = 0;
-  const send = (patch: Record<string, unknown>) => {
-    Object.assign(pending, patch);
-    if (timer) return;
-    timer = window.setTimeout(() => {
-      const p = pending;
-      pending = {};
-      timer = 0;
-      void api.setModuleOptions("dock", p);
-    }, 40);
-  };
-  for (const f of DOCK_FIELDS) {
-    const text = h("div", { class: "row-text" }, h("div", { class: "row-title" }, f.title), ...(f.sub ? [h("div", { class: "row-sub" }, f.sub)] : []));
-    let control: HTMLElement;
-    if (f.kind === "switch") control = switchEl(Boolean(o[f.key]), (v) => send({ [f.key]: v }));
-    else {
-      const val = Number(o[f.key]);
-      const input = h("input", { type: "range", min: f.min, max: f.max, step: f.step, value: val }) as HTMLInputElement;
-      const out = h("output", {}, `${val} ${f.unit}`);
-      const fill = () => input.style.setProperty("--fill", `${((Number(input.value) - f.min!) / (f.max! - f.min!)) * 100}%`);
-      fill();
-      input.addEventListener("input", () => {
-        out.textContent = `${input.value} ${f.unit}`;
-        fill();
-        send({ [f.key]: Number(input.value) });
-      });
-      control = h("div", { class: "slider" }, input, out);
-    }
-    rows.push(h("div", { class: "row" }, text, control));
-  }
-  // Piles : dossiers à côté de la corbeille (clic = grille des fichiers récents, comme sur Mac).
-  const stacks = new Set((o.stacks as unknown as string[]) ?? []);
-  for (const [key, label] of [["downloads", "Téléchargements"], ["documents", "Documents"], ["desktop", "Bureau"], ["pictures", "Images"]]) {
-    rows.push(h("div", { class: "row" },
-      h("div", { class: "row-text" }, h("div", { class: "row-title" }, `Pile « ${label} »`), h("div", { class: "row-sub" }, "Dossier à côté de la corbeille : un clic affiche ses fichiers les plus récents.")),
-      switchEl(stacks.has(key), (v) => {
-        if (v) stacks.add(key);
-        else stacks.delete(key);
-        void api.setModuleOptions("dock", { stacks: [...stacks] });
-      })));
-  }
-  box.replaceChildren(...rows);
+  const row = (title: string, sub: string, control: HTMLElement) =>
+    h("div", { class: "row" }, h("div", { class: "row-text" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)), control);
+  const open = () => invoke("bar_settings").catch((e) => toast(String(e)));
+  box.replaceChildren(
+    row("Activer la barre", "Elle remplace la barre des tâches de Windows, qui revient dès que tu la désactives ou que tu fermes Sola OS.",
+      switchEl(m.enabled, (v) => void toggleModule(m, v, document.createElement("div")).then(() => refresh()))),
+    ...(m.enabled ? [row("Personnaliser", "Taille, position, thème, verre, musique, éléments affichés… Tu peux aussi faire un clic droit sur la barre.", h("button", { class: "btn", onclick: open }, "Ouvrir les réglages de la barre"))] : []),
+    row("Retrouver la barre de Windows", "À tout moment, même si quelque chose se bloque.", h("span", { class: "badge" }, "Ctrl + Alt + Maj + R")),
+  );
 }
 
 // ---------- Launcher ----------
@@ -1414,7 +1341,7 @@ async function refresh(full = true) {
   renderGeneral();
   if (full) {
     renderIsland();
-    renderDock();
+    renderBar();
     renderLauncher();
     renderWidgets();
     renderMenubar();
@@ -1569,7 +1496,6 @@ async function renderDisplays() {
     h("div", { class: "card list" },
       modRow("island", "Island", "En haut de l'écran."),
       modRow("menubar", "Barre des menus", "Une barre par écran, ou seulement sur le principal."),
-      modRow("dock", "Dock", "En bas de l'écran."),
       row("Album sur le bureau", "La pochette du morceau en cours, en grand sur le fond d'écran, derrière les fenêtres.",
         pick(st.albumDesktop, [["off", "Désactivé"], ["main", "Écran principal"], ["all", "Tous les écrans"], ...screens], (v) => void setStage({ albumDesktop: v }))),
       row("Beat Glow", "Une lueur autour de l'écran qui bat avec la musique, aux couleurs de la pochette. Coupée pendant les jeux en plein écran.",

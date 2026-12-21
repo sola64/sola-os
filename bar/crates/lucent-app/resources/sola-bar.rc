@@ -1,0 +1,35 @@
+// Icon, manifest (Common Controls v6, Windows 8.1 / 10 / 11, asInvoker) and version info of sola-bar.exe.
+// The icon and the manifest are copies of src-tauri's (icons/icon.ico, windows-app-manifest.xml).
+#include <winver.h>
+
+1 ICON "sola-bar.ico"
+1 24 "sola-bar.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION VER_MAJOR, VER_MINOR, VER_PATCH, 0
+PRODUCTVERSION VER_MAJOR, VER_MINOR, VER_PATCH, 0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE 0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "sola64"
+      VALUE "FileDescription", "Barre Sola OS"
+      VALUE "FileVersion", VER_STRING
+      VALUE "InternalName", "sola-bar"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Ayoub-Yone. MIT License."
+      VALUE "OriginalFilename", "sola-bar.exe"
+      VALUE "ProductName", "Sola OS"
+      VALUE "ProductVersion", VER_STRING
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

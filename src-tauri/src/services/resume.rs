@@ -47,9 +47,6 @@ fn refresh() {
     if on("island") && !crate::modules::island::is_suppressed(app) {
         crate::modules::island::on_options(app);
     }
-    if on("dock") {
-        crate::modules::dock::on_options(app);
-    }
     if on("menubar") {
         crate::modules::menubar::on_options(app);
     }

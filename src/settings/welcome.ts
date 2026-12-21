@@ -5,7 +5,7 @@ import { icon } from "../core/icons";
 const KEY = "sola-welcome-v1";
 
 /** Modules proposés à l'accueil (les autres restent réglables ensuite). */
-const PICK = ["island", "menubar", "dock", "widgets", "launcher", "switcher"];
+const PICK = ["island", "menubar", "bar", "widgets", "launcher", "switcher"];
 
 export function welcomeDone() {
   return localStorage.getItem(KEY) === "1";

@@ -21,7 +21,7 @@ pub struct TrayIcon {
 }
 
 #[cfg(windows)]
-pub use win::{click, list, real_tray, sync};
+pub use win::{click, list, sync};
 
 #[cfg(not(windows))]
 pub fn list() -> Vec<TrayIcon> {
@@ -118,7 +118,7 @@ mod win {
     }
 
     /// La vraie barre des tâches de Windows (pas la fenêtre de Sola OS du même nom).
-    pub fn real_tray() -> Option<isize> {
+    fn real_tray() -> Option<isize> {
         let class = wide("Shell_TrayWnd");
         let hook = HOOK.load(Ordering::SeqCst);
         let mut after: HWND = std::ptr::null_mut();

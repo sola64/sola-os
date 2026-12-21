@@ -494,11 +494,12 @@ pub async fn debug_log(message: String) {
     crate::config::log(&format!("[front] {}", message.chars().take(500).collect::<String>()));
 }
 
-// ---------- Dock ----------
+// ---------- Barre des tâches ----------
 
+/// Ouvre les réglages de la barre (sa propre fenêtre).
 #[tauri::command]
-pub fn dock_set_hit_rect(app: AppHandle, label: String, rect: island::HitRect) {
-    crate::modules::dock::set_hit_rect(&app, &label, rect);
+pub async fn bar_settings() -> Result<(), String> {
+    crate::modules::bar::settings()
 }
 
 #[tauri::command]
@@ -572,12 +573,6 @@ pub async fn shell_action(name: String) -> Result<(), String> {
 pub async fn trash_icon() -> Option<String> {
     let app = crate::modules::screens::app(); // emprunté, jamais copié hors du thread principal
     tauri::async_runtime::spawn_blocking(move || wins::app_icon(app, wins::RECYCLE_BIN)).await.ok().flatten()
-}
-
-/// Aperçus de fenêtres du Dock : où placer chaque miniature (liste vide = tout retirer).
-#[tauri::command]
-pub fn dock_previews(app: AppHandle, label: String, slots: Vec<crate::modules::previews::Slot>) {
-    crate::modules::previews::set(&app, label, slots);
 }
 
 /// Fenêtres qui réclament l'attention (badges du Dock).
@@ -1300,28 +1295,6 @@ pub async fn night_light_set(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::services::cc::set_night_light(on)).await.map_err(|e| e.to_string())?
 }
 
-// ---------- Effet génie ----------
-
-#[derive(serde::Deserialize)]
-pub struct GenieShot {
-    path: String,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-}
-
-#[tauri::command]
-pub async fn genie_play(shot: GenieShot, label: String, icon: [f64; 4]) {
-    let s = crate::modules::genie::Shot { path: shot.path, x: shot.x, y: shot.y, w: shot.w, h: shot.h };
-    crate::modules::genie::play(crate::modules::screens::app(), s, label, icon);
-}
-
-#[tauri::command]
-pub async fn genie_done() {
-    crate::modules::genie::done(crate::modules::screens::app());
-}
-
 // ---------- Menus Batterie et Réseau détaillés ----------
 
 #[tauri::command]
@@ -1554,56 +1527,6 @@ pub fn keyboard_next() {
 #[tauri::command]
 pub fn taskbar_buttons() -> crate::services::keyboard::TaskbarButtons {
     crate::services::keyboard::taskbar_buttons()
-}
-
-// ---------- Listes de raccourcis du Dock (clic droit) ----------
-
-/// Thread COM « STA » dédié : les interfaces du shell l'exigent.
-#[cfg(windows)]
-fn on_sta<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Option<R> {
-    std::thread::spawn(move || unsafe {
-        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
-        let r = f();
-        windows::Win32::System::Com::CoUninitialize();
-        r
-    })
-    .join()
-    .ok()
-}
-
-#[tauri::command]
-pub async fn dock_jumplist(exe: String, hwnds: Vec<String>) -> serde_json::Value {
-    #[cfg(windows)]
-    {
-        let wins: Vec<isize> = hwnds.iter().filter_map(|h| h.parse().ok()).collect();
-        let groups = tauri::async_runtime::spawn_blocking(move || on_sta(move || crate::services::jumplist::for_dock_item(&exe, &wins)).unwrap_or_default())
-            .await
-            .unwrap_or_default();
-        return serde_json::to_value(groups).unwrap_or_default();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (exe, hwnds);
-        serde_json::Value::Array(vec![])
-    }
-}
-
-#[tauri::command]
-pub async fn dock_jumplist_open(target: serde_json::Value, program: Option<String>) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let target: crate::services::jumplist::Target = serde_json::from_value(target).map_err(|e| e.to_string())?;
-        return tauri::async_runtime::spawn_blocking(move || {
-            on_sta(move || crate::services::jumplist::open(&target, program.as_deref()).map_err(|e| e.to_string())).unwrap_or(Err("échec".into()))
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (target, program);
-        Ok(())
-    }
 }
 
 // ---------- Recopie de l'iPhone (récepteur AirPlay) ----------

@@ -31,7 +31,7 @@ const PAGE_SILENT: Duration = Duration::from_secs(25);
 const MAIN_STUCK: Duration = Duration::from_secs(30);
 const RELOAD_EVERY: Duration = Duration::from_secs(120);
 /// Fenêtres toujours affichées qu'on surveille (les autres ne s'affichent qu'un instant).
-const WATCHED: [&str; 4] = ["module-island", "module-menubar", "module-dock", "module-widgets"];
+const WATCHED: [&str; 3] = ["module-island", "module-menubar", "module-widgets"];
 
 /// Un jeu (ou une vidéo) en plein écran est au premier plan.
 pub fn game() -> bool {

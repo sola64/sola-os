@@ -192,7 +192,7 @@ export function openEditor(h: H, base: Theme, isNew: boolean, done: (savedId: st
     const n = Object.keys(draft.appIcons ?? {}).length;
     iconsInfo.textContent = n
       ? `${n} icône${n > 1 ? "s" : ""} : ${Object.keys(draft.appIcons!).slice(0, 6).join(", ")}${n > 6 ? "…" : ""}`
-      : "Un dossier de PNG nommés comme l'appli (discord.png, steam.png…). Elles remplacent les vraies icônes dans le Dock, le Launchpad et Alt+Tab.";
+      : "Un dossier de PNG nommés comme l'appli (discord.png, steam.png…). Elles remplacent les vraies icônes dans le Launchpad et Alt+Tab.";
     clearIcons.hidden = !n;
   };
   const pickIcons = h("button", { class: "btn" }, "Choisir un dossier…");
@@ -240,7 +240,7 @@ export function openEditor(h: H, base: Theme, isNew: boolean, done: (savedId: st
     h("div", { class: "card list" },
       row("Petits arrondis", range(0, 20, 1, draft.radius.small, px, (v) => (draft.radius.small = v)), "Boutons, champs."),
       row("Arrondis moyens", range(0, 30, 1, draft.radius.medium, px, (v) => (draft.radius.medium = v)), "Cartes, menus."),
-      row("Grands arrondis", range(0, 40, 1, draft.radius.large, px, (v) => (draft.radius.large = v)), "Panneaux, Dock."),
+      row("Grands arrondis", range(0, 40, 1, draft.radius.large, px, (v) => (draft.radius.large = v)), "Panneaux."),
       row("Arrondi de l'Island ouverte", range(8, 40, 1, draft.radius.island, px, (v) => (draft.radius.island = v))),
     ),
     h("div", { class: "subsection" }, "Texte et mouvement"),

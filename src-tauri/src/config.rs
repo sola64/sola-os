@@ -166,6 +166,8 @@ pub fn load(app: &AppHandle) -> Config {
         }
     };
 
+    modules::bar::migrate(&mut cfg); // l'ancien Dock est devenu la barre des tâches
+
     // Ancienne config (module NotchIsland séparé) : sert à migrer vers le choix du moteur.
     let island_had_engine = cfg.modules.get("island").is_some_and(|m| m.options.get("engine").is_some());
     let notch_was_on = cfg.modules.get("notchisland").is_some_and(|m| m.enabled);

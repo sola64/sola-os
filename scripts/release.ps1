@@ -24,6 +24,9 @@ $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 $conf = Get-Content "src-tauri/tauri.conf.json" -Raw -Encoding utf8 | ConvertFrom-Json
 
 $version = $conf.version
+
+# La barre des tâches (programme à part, dossier bar/) d'abord : elle est rangée dans l'installateur.
+& "$PSScriptRoot/build-bar.ps1" -Profile release
 npx tauri build --config '{\"bundle\":{\"createUpdaterArtifacts\":true}}'
 
 $dir = "src-tauri/target/release/bundle/nsis"

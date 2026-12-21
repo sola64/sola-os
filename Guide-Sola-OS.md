@@ -1,6 +1,6 @@
 # Sola OS — installation et mode d'emploi
 
-Sola OS donne à Windows l'allure d'un Mac : une Island en haut de l'écran, une barre des menus, un Dock, des widgets, un Launchpad… Il faut **Windows 10 ou 11 (64 bits)**.
+Sola OS donne à Windows l'allure d'un Mac : une Island en haut de l'écran, une barre des menus, une barre des tâches, des widgets, un Launchpad… Il faut **Windows 10 ou 11 (64 bits)**.
 
 ## Installer
 
@@ -20,7 +20,8 @@ Sola OS donne à Windows l'allure d'un Mac : une Island en haut de l'écran, une
 | **Glisser un fichier sur l'Island** | Le garder de côté sur l'étagère |
 | **Clic sur l'heure** (en haut à droite) | Notifications, météo, agenda |
 | **Icône à côté de l'heure** | Centre de contrôle : Wi-Fi, Bluetooth, son, luminosité |
-| **Bouton à gauche du Dock** | Launchpad : toutes tes applis |
+| **Coin actif « Launchpad »** (Réglages › Coins actifs) | Launchpad : toutes tes applis |
+| **Ctrl + Alt + Maj + R** | Retrouver la barre des tâches de Windows |
 | **Alt + Maj + 4** | Capture d'une zone de l'écran |
 | **Alt + Maj + 3** | Capture de tout l'écran |
 | **Souris sur le bouton agrandir** d'une fenêtre | Ranger la fenêtre (moitié gauche, droite…) |
@@ -30,7 +31,7 @@ Les captures d'écran vont dans **Images › Captures d'écran** et sont aussi c
 
 ## Réglages
 
-Clic sur l'icône Sola OS (le soleil levant) dans la zone de notification, ou dans la barre des menus › **Réglages de Sola OS…**. Chaque élément (Island, Dock, barre des menus, widgets…) s'active ou se désactive séparément.
+Clic sur l'icône Sola OS (le soleil levant) dans la zone de notification, ou dans la barre des menus › **Réglages de Sola OS…**. Chaque élément (Island, barre des tâches, barre des menus, widgets…) s'active ou se désactive séparément.
 
 ## Désinstaller
 

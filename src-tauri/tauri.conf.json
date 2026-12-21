@@ -25,7 +25,11 @@
   "bundle": {
     "active": true,
     "resources": [
-      "aac/*"
+      "aac/*",
+      "licenses/*"
+    ],
+    "externalBin": [
+      "bin/sola-bar"
     ],
     "targets": [
       "nsis"
@@ -57,7 +61,7 @@
     },
     "publisher": "Sola OS",
     "shortDescription": "Surcouche de bureau pour Windows 11",
-    "longDescription": "Sola OS : Island, Dock façon macOS, thèmes et Liquid Glass pour Windows 11.",
+    "longDescription": "Sola OS : Island, barre des tâches, thèmes et Liquid Glass pour Windows 11.",
     "copyright": "Sola OS",
     "createUpdaterArtifacts": false
   },

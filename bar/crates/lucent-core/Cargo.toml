@@ -1,0 +1,28 @@
+[package]
+name = "lucent-core"
+description = "Lucent backend shared by the Tauri app and the native lucent-obsidian app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+windows-collections.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+once_cell.workspace = true
+parking_lot.workspace = true
+pinyin = { version = "0.11", default-features = false, features = ["plain", "heteronym"] }
+rusqlite = { version = "0.42.0", features = ["bundled"] }
+chrono = { version = "0.4.45", features = ["serde"] }
+chrono-tz = "0.10.4"
+ical = "0.11.0"
+base64 = "0.23.1"
+# Same build as src-tauri's (HICON -> PNG in apps_enum).
+image = { version = "0.25.10", default-features = false, features = ["png", "bmp"] }
+# `time` for the API poller loop (reqwest already runs on Tokio).
+tokio = { version = "1.54.1", features = ["rt", "time"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "gzip", "http2", "query", "form", "system-proxy"] }

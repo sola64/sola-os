@@ -12,3 +12,6 @@ src/dev-mock/
 .aac-build/
 src-tauri/aac/*.dll
 src-tauri/aac/FFmpeg-LGPL-2.1.txt
+
+bar/target/
+src-tauri/bin/
